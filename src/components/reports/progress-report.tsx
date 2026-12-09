@@ -1,4 +1,4 @@
-import Image from 'next/image';
+﻿import Image from 'next/image';
 import type { ProgressSnapshot } from '@/services/reporting';
 import PrintButton from '@/components/forms/print-button';
 
@@ -19,10 +19,10 @@ export default function ProgressReport({snapshot,mode,back,showTrace=false}:{
     <hr/>
     <h2>Project overview</h2><p>{s.scope}</p><p><b>Site:</b> {s.site} · <b>Planned beneficiaries:</b> {s.target??'Not specified'}</p>
     <p><b>Approved allocation:</b> {new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(s.allocated))}</p>
-    <h2>Verified milestones</h2>
-    {s.milestones.length>0?<table><thead><tr><th>Milestone</th><th>Due date</th><th>Verified</th></tr></thead><tbody>
+    <h2>Verified Project Line Items (Milestones)</h2>
+    {s.milestones.length>0?<table><thead><tr><th>Project Line Item (Milestone)</th><th>Due date</th><th>Verified</th></tr></thead><tbody>
       {s.milestones.map((m,index)=><tr key={index}><td>{m.title}</td><td>{m.due||'—'}</td><td>{Math.round(Number(m.progress))}%</td></tr>)}
-    </tbody></table>:<p>No milestones have been set up yet.</p>}
+    </tbody></table>:<p>No project line items have been set up yet.</p>}
     {s.delayExplanation&&<><h2>Delays and next steps</h2><p>{s.delayExplanation}</p></>}
     <h2>Approved evidence</h2>
     {s.evidence.length?s.evidence.map(e=><figure className="reportEvidence" key={e.id}>
@@ -36,3 +36,4 @@ export default function ProgressReport({snapshot,mode,back,showTrace=false}:{
     <p className="muted">Synthetic demonstration data · Unaudited progress summary</p>
   </main>;
 }
+

@@ -1,4 +1,4 @@
-import { CircleUserRound, Clock3, FolderCheck, FolderOpen, House, IndianRupee } from 'lucide-react';
+﻿import { CircleUserRound, Clock3, FolderCheck, FolderOpen, House, IndianRupee } from 'lucide-react';
 import { notFound, redirect } from 'next/navigation';
 import Refresh from '@/app/refresh';
 import { BarComparisonCard, DonutChartCard } from '@/components/charts/dashboard-charts';
@@ -116,7 +116,7 @@ export default async function Page({searchParams}: {searchParams:Promise<{sectio
         {detail && <>
           <p><PortalLink href="/receiver?section=projects">Back to projects</PortalLink></p>
           <section className="card"><div className="itemTop"><h2>Project summary</h2><span className="badge">{detail.project.status}</span></div><ProjectSummary project={detail.project}/></section>
-          <section className="card"><h2>Milestones</h2>
+          <section className="card"><h2>Project Line Items (Milestones)</h2>
             {detail.milestones.length===0 && <p className="muted">No milestones planned.</p>}
             {detail.milestones.map(milestone=>{
               const pct = Math.max(0, Math.min(100, Number(milestone.verified_pct || 0)));
@@ -154,3 +154,4 @@ function Pagination({href,page,hasNext}: {href:string;page:number;hasNext:boolea
     {hasNext && <PortalLink href={`${href}&page=${page+1}`}>Next</PortalLink>}
   </nav>;
 }
+

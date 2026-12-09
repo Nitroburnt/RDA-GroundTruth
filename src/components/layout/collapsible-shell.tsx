@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { useState, useSyncExternalStore } from 'react';
 import { Menu, PanelLeftClose, PanelLeftOpen, X, CircleUserRound } from 'lucide-react';
 import { usePathname } from 'next/navigation';
@@ -22,3 +22,5 @@ export default function CollapsibleShell({sidebar,children,hasMobileBottomNav=fa
   {children}
  </div>;
 }
+
+

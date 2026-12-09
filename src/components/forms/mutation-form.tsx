@@ -12,8 +12,8 @@ export async function sendForm(operation:string, body:FormData) {
   }
 }
 
-export default function MutationForm({operation,children,className,resetOnSuccess=false}:{
-  operation:string;children:ReactNode;className?:string;resetOnSuccess?:boolean
+export default function MutationForm({operation,children,className,resetOnSuccess=false,onSuccess,confirmMessage}:{
+  operation:string;children:ReactNode;className?:string;resetOnSuccess?:boolean;onSuccess?:()=>void;confirmMessage?:string
 }) {
   const router=useRouter();
   const [pending,setPending]=useState(false);
@@ -22,6 +22,7 @@ export default function MutationForm({operation,children,className,resetOnSucces
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(pending)return;
+    if(confirmMessage && !window.confirm(confirmMessage)) return;
     const form=event.currentTarget;
     const submitter=(event.nativeEvent as SubmitEvent).submitter;
     const body=new FormData(form,submitter);
@@ -31,6 +32,7 @@ export default function MutationForm({operation,children,className,resetOnSucces
     setState(result);
     if(result.ok){
       if(resetOnSuccess)form.reset();
+      onSuccess?.();
       router.refresh();
     }
     else if('field' in result&&result.field){

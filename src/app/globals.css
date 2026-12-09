@@ -351,3 +351,204 @@ html[data-theme="dark"]{color-scheme:dark;--page:#101d20;--surface:#1a2d31;--sur
   color: var(--warning-ink);
   background: var(--warning-bg);
 }
+
+/* Enhanced UX: subtle motion, hover states, and color splashes (professional) */
+:root{
+  --splash-1: rgba(20,184,166,.10);
+  --splash-2: rgba(82,98,168,.08);
+  --splash-3: rgba(56,189,248,.08);
+}
+body{
+  background:
+    radial-gradient(900px 420px at 10% -10%, var(--splash-1), transparent 60%),
+    radial-gradient(700px 360px at 100% 0%, var(--splash-2), transparent 55%),
+    linear-gradient(180deg, #f8fbfb 0%, var(--page) 100%);
+}
+.card,.stats>div,.item,.notice,.report{
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
+}
+.card:hover,.stats>div:hover,.item:hover{
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(16,47,50,.10);
+  border-color: #bfe7df;
+}
+.card{position:relative; overflow:hidden;}
+.card::before{
+  content:"";
+  position:absolute; inset:0 auto auto 0; width:100%; height:3px;
+  background: linear-gradient(90deg, var(--accent), #7dd3fc 45%, #a5b4fc);
+  opacity:.55; pointer-events:none;
+}
+.stats>div{position:relative; overflow:hidden;}
+.stats>div::after{
+  content:""; position:absolute; right:-30px; top:-30px; width:110px; height:110px; border-radius:50%;
+  background: radial-gradient(circle at 30% 30%, rgba(20,184,166,.18), rgba(20,184,166,0) 70%);
+  pointer-events:none;
+}
+.stats>div:hover .statIcon{transform: translateY(-1px) scale(1.03); background: #d7f3ee;}
+.statIcon{transition: transform .18s ease, background-color .18s ease, color .18s ease;}
+.workspace button, .loginForm button{
+  transition: transform .12s ease, box-shadow .18s ease, background-color .18s ease, border-color .18s ease, color .18s ease, opacity .18s ease;
+}
+.workspace button:hover:not(:disabled), .loginForm button:hover:not(:disabled){
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(15,118,110,.18);
+}
+.workspace button:active:not(:disabled), .loginForm button:active:not(:disabled){ transform: translateY(0); box-shadow:none; }
+.workspace .secondary:hover:not(:disabled){
+  background:#f3fbfa; border-color:#9fd7cf; color:var(--primary);
+}
+.workspace summary{
+  transition: color .15s ease, background-color .15s ease;
+  border-radius:6px; padding:4px 0;
+}
+.workspace summary:hover{ color: var(--primary-hover); background: rgba(20,184,166,.06); }
+.shell aside>a, .sidebarNavigation>a, .profileLink, .sidebarContents>a{
+  transition: background-color .16s ease, color .16s ease, transform .12s ease, padding-left .16s ease;
+}
+.shell aside>a:hover, .sidebarNavigation>a:hover, .sidebarContents>a:hover, .profileLink:hover{
+  background:#245052; color:#ffffff; padding-left:16px;
+}
+.navActive{ box-shadow: inset 3px 0 0 var(--accent-bright); }
+.badge{
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.item:hover .badge{ transform: translateY(-1px); }
+.badge.health-green{ box-shadow: inset 0 0 0 1px rgba(4,120,87,.15); }
+.badge.health-amber{ box-shadow: inset 0 0 0 1px rgba(133,74,14,.15); }
+.badge.health-red{ box-shadow: inset 0 0 0 1px rgba(168,39,38,.15); }
+.workspace input:hover,.workspace textarea:hover,.workspace select:hover,.loginForm input:hover{
+  border-color:#7ecfc2;
+}
+.workspace input:focus,.workspace textarea:focus,.workspace select:focus,.loginForm input:focus{
+  box-shadow: 0 0 0 4px rgba(153,246,228,.35);
+}
+a{ transition: color .15s ease, opacity .15s ease; }
+.item a:hover{ color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.mark{ box-shadow: 0 6px 14px rgba(94,234,212,.28); }
+.pageHead .role{
+  background: linear-gradient(135deg, #dff7f2, #eef6ff);
+  border: 1px solid #cdeee7;
+}
+.mobileMenuToggle:hover, .mobileProfileLink:hover, .themeToggle:hover, .sidebarToggle:hover{
+  transform: translateY(-1px);
+}
+@media (prefers-reduced-motion: reduce){
+  .card,.stats>div,.item,.notice,.report,.workspace button,.loginForm button,.statIcon,
+  .shell aside>a,.sidebarNavigation>a,.profileLink,.sidebarContents>a,.badge{ transition:none !important; }
+  .card:hover,.stats>div:hover,.item:hover,.workspace button:hover,.loginForm button:hover{ transform:none !important; }
+}
+html[data-theme="dark"] body{
+  background:
+    radial-gradient(900px 420px at 10% -10%, rgba(20,184,166,.10), transparent 60%),
+    radial-gradient(700px 360px at 100% 0%, rgba(99,102,241,.10), transparent 55%),
+    linear-gradient(180deg, #0f1b1e 0%, var(--page) 100%);
+}
+html[data-theme="dark"] .card:hover, html[data-theme="dark"] .stats>div:hover, html[data-theme="dark"] .item:hover{
+  border-color:#3f7a74; box-shadow: 0 12px 30px rgba(0,0,0,.28);
+}
+html[data-theme="dark"] .pageHead .role{
+  background: linear-gradient(135deg, #1f4a48, #243a52);
+  border-color:#3a6b67;
+}
+
+/* Requests page: create commitment modal + filters + inline exec edit */
+.pageHeadActions{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.createCommitmentBtn{width:auto;min-height:42px;margin:0;padding:0 18px;background:linear-gradient(135deg,var(--primary),#0d9488);box-shadow:0 8px 18px rgba(15,118,110,.18)}
+.createCommitmentBtn:hover{box-shadow:0 12px 24px rgba(15,118,110,.24)}
+.modalOverlay{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(16,47,50,.35);backdrop-filter:blur(4px)}
+.modalCard{width:min(100%,860px);max-height:calc(100dvh - 40px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.2);padding:24px}
+.modalHead{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:8px}
+.modalHead h2{margin:6px 0 0}
+.workspace .modalClose{width:40px;min-width:40px;height:40px;min-height:40px;margin:0;padding:0;font-size:22px;line-height:1}
+.modalActions{grid-column:1/-1;margin-top:8px}
+.requestFilters{grid-template-columns:minmax(220px,1.4fr) repeat(4,minmax(160px,1fr)) auto;align-items:end}
+.requestFilters .filterSearch{flex:unset;max-width:none}
+.inlineEdit summary{cursor:pointer;color:var(--primary);font-weight:600;margin:8px 0}
+.inlineEdit .mutationForm{margin-top:8px;padding:12px;border:1px dashed #bfe7df;border-radius:10px;background:var(--surface-alt)}
+@media(max-width:900px){.requestFilters{grid-template-columns:1fr 1fr}.requestFilters .filterSearch{grid-column:1/-1}}
+@media(max-width:700px){.pageHeadActions{align-items:flex-start;width:100%}.requestFilters{grid-template-columns:1fr}.modalCard{padding:18px}}
+
+/* Modal form layout fixes */
+.modalCard .formgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
+.modalCard .formgrid > label{margin:0;display:flex;flex-direction:column;gap:6px}
+.modalCard .formgrid input,.modalCard .formgrid select,.modalCard .formgrid textarea{width:100%;min-width:0}
+.modalCard .modalActions{grid-column:1/-1;display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:6px}
+.modalCard .modalActions button{width:auto;min-width:140px;margin:0}
+.modalCard .offerNotes{grid-column:1/-1}
+.modalCard .fundingLocationHelp{display:none}
+
+/* Inline icon edit / item actions */
+.itemActions{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-top:10px}
+.iconBtn{list-style:none;display:inline-grid;place-items:center;width:34px;height:34px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--primary);cursor:pointer;font-size:16px;line-height:1}
+.iconBtn::-webkit-details-marker{display:none}
+.inlineEdit{position:relative}
+.inlineEditPanel{margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-alt);min-width:260px}
+.inlineEditForm{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.inlineEditForm select{min-width:220px}
+.inlineEditForm button{margin:0;width:auto}
+.inlineActionForm fieldset{padding:0;margin:0;border:0;min-inline-size:0}
+.inlineActionForm button{margin:0;width:auto}
+
+/* Tables */
+.sectionHeadRow{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.asSummary{list-style:none;display:inline-flex;align-items:center;cursor:pointer}
+.asSummary::-webkit-details-marker{display:none}
+.inlineModalCard{margin-top:12px}
+.tableWrap{overflow:auto;border:1px solid var(--border);border-radius:12px}
+.dataTable{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface)}
+.dataTable th,.dataTable td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--border);vertical-align:middle}
+.dataTable th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);background:var(--surface-alt)}
+.dataTable tr:hover td{background:#f7fcfb}
+.tableActions{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.inlineEditPanelWide{min-width:min(520px,70vw)}
+.dangerBtn{color:#b42318;border-color:#f2c7c4}
+.dangerBtn:hover{background:#fff5f5}
+@media(max-width:700px){.modalCard .formgrid{grid-template-columns:1fr}.modalCard .modalActions{justify-content:stretch}.modalCard .modalActions button{flex:1}.inlineEditForm select{min-width:0;width:100%}}
+
+/* hide number spinners when requested */
+.noSpin::-webkit-outer-spin-button,.noSpin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.noSpin{appearance:textfield;-moz-appearance:textfield}
+
+/* compact owner editor */
+.ownerEdit{display:inline-flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
+.ownerSelect{width:auto;min-width:170px;max-width:240px;min-height:34px;padding:4px 8px;font-size:13px;margin:0}
+.iconBtn{width:30px;height:30px;min-width:30px;min-height:30px;padding:0;display:inline-grid;place-items:center;border-radius:8px;font-size:14px;line-height:1}
+.ghostBtn{background:transparent;color:var(--muted);border:1px solid var(--border)}
+.ghostBtn:hover{background:var(--surface-alt);color:var(--ink)}
+.ownerSaving{font-size:12px}
+.smallAction{width:auto;min-height:34px;padding:6px 12px;margin:0;font-size:13px}
+.itemActions{align-items:center;gap:8px}
+.inlineEditPanel{min-width:0;padding:0;border:0;background:transparent;margin:0}
+
+/* modal polish */
+.modalClose{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;display:inline-grid;place-items:center;font-size:18px;line-height:1;border-radius:8px}
+.modalHead{align-items:flex-start}
+.modalCard .offerNotes textarea{min-height:120px;resize:vertical;line-height:1.5;padding:10px 12px;border-radius:10px}
+.modalCard .offerNotes textarea:focus{box-shadow:0 0 0 4px rgba(153,246,228,.35)}
+.createCommitmentBtn{opacity:1;visibility:visible}
+.tableActions .iconBtn,.tableActions .smallAction{margin:0}
+
+/* password toggle icon + modal/table stability */
+.passwordField{position:relative;display:block}
+.passwordField input{padding-right:44px}
+.passwordToggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:32px;height:32px;min-height:32px;padding:0;margin:0;border:0;background:transparent;color:var(--muted);display:inline-grid;place-items:center;border-radius:8px;box-shadow:none}
+.passwordToggle:hover{background:#eef7f6;color:var(--primary);transform:translateY(-50%);box-shadow:none}
+.passwordToggle:focus-visible{outline:2px solid rgba(15,118,110,.35);outline-offset:2px}
+.dataTable{table-layout:fixed}
+.dataTable th,.dataTable td{overflow-wrap:anywhere}
+.tableActions{white-space:nowrap}
+.tableActions .inlineActionForm{margin:0}
+.modalCard .formgrid label{min-width:0}
+.modalCard input,.modalCard select,.modalCard textarea{max-width:100%}
+
+/* commitment modal layout (match donor modal) */
+.commitmentModal{width:min(100%,760px)}
+.modalSub{margin:6px 0 0;font-size:14px}
+.modalFormGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+.modalFormGrid > label{display:flex;flex-direction:column;gap:6px;margin:0}
+.modalFormGrid input,.modalFormGrid select,.modalFormGrid textarea{width:100%;min-width:0}
+.modalFormGrid .offerNotes{grid-column:1/-1}
+.modalFormGrid .modalActions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;padding-top:6px}
+.modalFormGrid .modalActions button{width:auto;min-width:140px;margin:0}
+@media(max-width:700px){.modalFormGrid{grid-template-columns:1fr}.modalFormGrid .modalActions{flex-direction:column-reverse}.modalFormGrid .modalActions button{width:100%}}
