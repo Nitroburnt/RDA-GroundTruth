@@ -6,7 +6,7 @@ export function ListFilters({section,query,status,options}:{
   return <form method="get" className="formgrid listFilters">
     <input type="hidden" name="section" value={section}/>
     <label>Search<input name="q" defaultValue={query} maxLength={150}/></label>
-    {!!options.length&&<label>Status<select name="status" defaultValue={status}>
+    {!!options.length&&<label className="statusFilter">Status<select name="status" defaultValue={status}>
       <option value="">All statuses</option>
       {options.map(option=><option key={option} value={option}>{option.replaceAll('_',' ')}</option>)}
     </select></label>}

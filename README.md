@@ -1,19 +1,111 @@
 # ImpactBridge
 
-ImpactBridge is a local CSR project activity and progress tracker. It connects indicative donor budgets, reviewed delivery evidence, and published progress reports. All demo records and evidence images are synthetic.
+## Problem statement
 
-## Run the demo
+Nirmaan Organization manages corporate social responsibility (CSR) partnerships, project activities, and progress through spreadsheets and email. Donor commitments, milestones, field evidence, and reporting deadlines are spread across files and conversations. Partnerships and Operations spend time reconciling updates, have difficulty seeing current progress, and must assemble donor reports manually.
 
-PostgreSQL 17.12 is installed on this machine under `%LOCALAPPDATA%\ImpactBridge`. It listens on `127.0.0.1:5432` and uses the dedicated non-superuser role `impactbridge_app`. The ignored `.env.local` contains the application connection string and Better Auth secret.
+## How ImpactBridge solves it
+
+ImpactBridge brings funding and delivery into one locally hosted application. Partnerships records an indicative donor budget and preferences, then matches it to an eligible ready project or requests a need assessment. The donor reviews a proposal, and acceptance allocates the project against the available budget.
+
+Operations assigns a lead to plan milestones and tasks. Field workers submit progress and photographic evidence for review. Approved submissions drive verified progress, while rule-based red, amber, and green health indicators explain risks and deadlines. Partnerships publishes report snapshots, and donors see their own verified projects, shared evidence, and reports.
+
+The demo uses synthetic users, organizations, projects, and evidence. Budgets and allocations are commitments, not payments or expenditure. Reports are demonstration progress summaries, not audited statutory CSR reports.
+
+## Technology stack
+
+| Technology | Purpose |
+| --- | --- |
+| Next.js App Router, React, TypeScript | Full-stack application, role portals, routes, and UI |
+| Node.js and npm | Local runtime and dependency management |
+| PostgreSQL and `pg` | Relational storage and parameterized queries |
+| Better Auth | Local email/password authentication and sessions |
+| Zod | Input validation |
+| CSS and CSS Modules, Lucide React, Recharts | Responsive styling, icons, and charts |
+| Sharp and private local filesystem | Image validation and evidence storage |
+| Web manifest and service worker | App metadata and a public offline fallback |
+| React, HTML, and print CSS | Report previews and browser Print / Save as PDF |
+| Node test runner and tsx | Unit, database integration, and HTTP acceptance tests |
+
+The prototype runs locally. The service worker caches public fallback content and icons. Evidence lives outside the public directory and is served through an authenticated route.
+
+## Install and run on Windows
+
+The steps below use PowerShell and a standard local PostgreSQL installation. Run commands from the project directory unless stated otherwise.
+
+### 1. Install prerequisites
+
+1. Install Node.js **20.9 or later**. The project has been run with Node.js 24. In a new PowerShell window, check `node --version` and `npm --version`.
+2. Install PostgreSQL 17 or another compatible version using the [PostgreSQL Windows installer](https://www.postgresql.org/download/windows/). Set and retain the PostgreSQL administrator password. The examples use port `5432`.
+3. Install Git if you plan to clone the repository, and check `git --version`.
+
+The PostgreSQL server and `psql` command-line tool must be available. If `psql` is not on PATH, use its full path, for example `C:\Program Files\PostgreSQL\17\bin\psql.exe`.
+
+### 2. Get the project and install packages
+
+Download or clone the repository. Open PowerShell in its root folder, where `package.json` is located:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start-db.ps1
-npm run dev -- --webpack
+cd <path-to-ImpactBridge>
+npm ci
 ```
 
-Open [ImpactBridge](http://localhost:3000). For the production build, run `npm run build` followed by `npm start` with port 3000 free.
+`npm ci` uses the versions recorded in `package-lock.json`.
 
-For a fresh Windows setup, install [PostgreSQL for Windows](https://www.postgresql.org/download/windows/) and Node.js, then create an `impactbridge` database owned by a dedicated login role. Run `npm ci`, copy `.env.example` to `.env.local`, configure the database URL and local application origin, and set a randomly generated Better Auth secret. Initialize the data with these commands.
+### 3. Create a database and application role
+
+Start the local PostgreSQL server. Connect as its administrator and enter the administrator password when prompted:
+
+```powershell
+psql -h 127.0.0.1 -p 5432 -U postgres -d postgres
+```
+
+At the `psql` prompt, create a dedicated login role, set its password interactively, and create its database:
+
+```sql
+CREATE ROLE impactbridge_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+\password impactbridge_app
+CREATE DATABASE impactbridge OWNER impactbridge_app;
+\q
+```
+
+Keep the role password for the next step. If either name already exists, inspect the existing object and use an appropriate dedicated role and database rather than overwriting it.
+
+### 4. Configure the environment
+
+```powershell
+Copy-Item .env.example .env.local
+notepad .env.local
+```
+
+Set these values in `.env.local`:
+
+```dotenv
+DATABASE_URL=postgresql://impactbridge_app:YOUR_DATABASE_PASSWORD@127.0.0.1:5432/impactbridge
+BETTER_AUTH_SECRET=REPLACE_WITH_A_SECURE_RANDOM_SECRET
+BETTER_AUTH_URL=http://localhost:3000
+STORAGE_PROVIDER=local
+LOCAL_EVIDENCE_DIR=./storage/evidence
+```
+
+Replace `YOUR_DATABASE_PASSWORD` with the role password. Percent-encode URL-reserved characters such as `@`, `:`, `/`, `?`, and `#` in the password portion of the URL. Keep the evidence directory outside `public`.
+
+Generate a secure authentication secret and write it directly to `.env.local` in PowerShell:
+
+```powershell
+$impactSecret = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$impactEnvPath = Join-Path (Get-Location) '.env.local'
+$impactEnv = [IO.File]::ReadAllText($impactEnvPath)
+$impactEnv = $impactEnv -replace '(?m)^BETTER_AUTH_SECRET=.*$', "BETTER_AUTH_SECRET=$impactSecret"
+[IO.File]::WriteAllText($impactEnvPath, $impactEnv)
+Remove-Variable impactSecret, impactEnv
+```
+
+Keep the secret and database password private. The environment file and evidence uploads are excluded by `.gitignore`.
+
+### 5. Initialize authentication, schema, and synthetic data
+
+Run these commands in order:
 
 ```powershell
 npm run auth:migrate
@@ -21,31 +113,70 @@ npm run db:migrate
 npm run db:seed
 ```
 
-## Demo accounts and scope
+The commands apply Better Auth tables, application migrations, and synthetic demo data. The seed is repeatable and does not reset existing workflow changes. Use a fresh dedicated database if you need the original demo state.
 
-Each email is `<name>@impactbridge.local` and its password is `ImpactDemo-<name>-2026!`, with the same lowercase name in both.
+### 6. Start the application
 
-| Names | Role and access |
+```powershell
+npm run dev -- --webpack
+```
+
+Open [http://localhost:3000](http://localhost:3000) and sign in with a demo account below. Keep the terminal open while using the app. Press `Ctrl+C` to stop it.
+
+For a production-mode local run, stop the development server first:
+
+```powershell
+npm run build
+npm start
+```
+
+On the machine where this project's portable PostgreSQL cluster was installed, `powershell -ExecutionPolicy Bypass -File scripts/start-db.ps1` starts that cluster after a reboot. A standard PostgreSQL installation is started through its own service or tools.
+
+## Demo accounts
+
+Public signup is disabled. Each email follows `<name>@impactbridge.local`, and its password follows `ImpactDemo-<name>-2026!`, with the same lowercase name in both. For example, `manager@impactbridge.local` uses `ImpactDemo-manager-2026!`.
+
+| Account names | Role | Main responsibilities |
+| --- | --- | --- |
+| `manager` | Partnerships Manager | Manage donor accounts and ownership, monitor funding, and publish reports |
+| `executive`, `executive2` | Partnerships Executive | Work with assigned donor accounts, requests, and proposals |
+| `operations` | Operations Manager | Manage assessments and assignments, monitor risk, and close completed projects |
+| `lead`, `lead2` | Team Lead | Plan milestones and tasks, assign supervised workers, and review submissions |
+| `worker`, `worker2` | Field Worker | View assigned tasks, submit progress and photos, and see review history |
+| `donor`, `donor2`, `donor3`, `donor4` | Donor | Review own proposals and see own verified projects, evidence, and published reports |
+
+The synthetic seed includes 12 users, 4 donors, 6 funding requests, 3 assessments, 18 projects, 8 proposals, 54 milestones, 108 tasks, 70 submissions, 25 demonstration evidence images, and 20 reports. It covers Education, Healthcare, Skill Development, Environment, and Rural Development.
+
+## Try the workflow
+
+1. Sign in as `executive`. In **Project matching**, select Aster Foundation's Education request and send the proposal for **Learning spaces initiative**. Sign in as `donor` and accept it from **Proposals**. The funding request shows the allocated and remaining budget.
+2. As `operations`, assign a lead to the active project. As that lead, create a milestone and assign a task to a supervised field worker.
+3. As the assigned worker, submit progress. A 100% claim requires an image. As the lead, approve the submission or return it with a reason. Approved progress appears in the project views.
+4. Open **Operations → Overview** for project health and the action queue. As `manager`, create or schedule a report, preview its draft, and publish it. The donor can view the published snapshot or print current verified project progress.
+5. For the assessment route, record a request for a site without a suitable ready project. Request an assessment from **Project matching**, assign it in **Operations → Assessments**, submit it as the assigned lead, and approve it as `operations`. The ready project can then be proposed to the donor.
+
+Demo records persist as you use them, so a proposal already sent or accepted will no longer be available for the same step.
+
+## Tests and project layout
+
+```powershell
+npm run typecheck
+npm run lint
+npm test
+npm run test:integration
+npm run build
+npm run test:acceptance
+```
+
+Integration tests use local PostgreSQL. The acceptance test requires a successful production build, local PostgreSQL, and a free port 3212. It creates a disposable database schema and temporary evidence directory, then removes them afterward. The [implementation and verification checklist](docs/IMPLEMENTATION_PLAN.md) records completed checks and outstanding visual, print, PWA installation, and physical-device checks.
+
+| Path | Contents |
 | --- | --- |
-| manager | Partnerships Manager. Manages donor accounts and ownership, tracks funding, and publishes reports. |
-| executive, executive2 | Partnerships Executives. Work with assigned donor accounts, funding requests, and projects. |
-| operations | Operations Manager. Registers ready inventory, reviews assessments, assigns leads, monitors risks, and closes completed projects. |
-| lead, lead2 | Team Leads. Plan milestones and tasks for their projects, assign supervised workers, and review claims. |
-| worker, worker2 | Field Workers. See assigned tasks, submit progress and photos, and see their review history. |
-| donor, donor2, donor3, donor4 | Donor representatives. See their organization's budget, proposals, verified projects, shared evidence, and published reports. |
-
-The repeatable seed creates 12 users, 4 donors, 6 funding requests, 3 assessments, 18 projects, 8 proposals, 54 milestones, 108 tasks, 70 submissions, 25 private demonstration images, and 20 reports. Education, Healthcare, Skill Development, Environment, and Rural Development are represented.
-
-## Demo walkthrough
-
-1. Sign in as `executive` and open Project matching. Select the Education request from Aster Foundation and send the proposal for Learning spaces initiative. As `donor`, accept it from Proposals. Check the allocation and remaining budget in Funding requests. The Partnerships Proposals page lists the sent and decided proposals in your scope.
-2. As `operations`, assign a lead to the activated project. As that lead, add a milestone and assign a task. As the worker, submit a claim with a local JPEG, PNG, or WebP. Try returning the claim with a reason, then have the worker resubmit. Approve it and choose whether to share the evidence with the donor.
-3. Open Operations Overview to see the portfolio health and action queue. Published health is based on verified progress and the operational plan, with business dates in Asia/Kolkata.
-4. As `manager`, schedule a report for the funded project. Prepare and preview the draft, add any delay explanation, then publish it. As `donor`, open the published version and choose Print or save as PDF. My Projects also offers Print current progress, which reflects subsequent approved changes. New publications record their period, publisher, and source update IDs. Partnerships staff can inspect these in Publication record.
-5. For the alternate route, record a request for a site without an eligible ready project. Request an assessment from Project matching. Assign it from the Operations assessment queue, submit the site needs and estimate as the assigned lead, then approve the assessment into a ready project. Send and accept the resulting proposal.
-
-## Architecture and verification
-
-The role portals run in one Next.js app. Better Auth owns user and session tables. Twelve application tables model accounts, funding, delivery, evidence, reports, and audit events. PostgreSQL views derive verified progress from approved updates, and a database trigger freezes published report records. Evidence files live outside the public directory and are served only through the scoped evidence route. The service worker caches its public fallback and app icons.
-
-Run `npm run typecheck`, `npm run lint`, `npm test` for unit tests, `npm run test:integration` for database rules, and `npm run test:acceptance` after `npm run build` for HTTP journeys. The acceptance test starts a separate local app and uses a temporary schema and evidence directory. See the verification record for tested outcomes and remaining device checks: [Implementation and verification checklist](docs/IMPLEMENTATION_PLAN.md).
+| `src/app/` | Portal pages, auth routes, workflow endpoints, and report views |
+| `src/components/` | Layout, forms, charts, and report components |
+| `src/lib/` and `src/services/` | Authentication, database, storage, funding, progress, and reporting logic |
+| `db/migrations/` | Application schema and database views |
+| `scripts/` | Migration, synthetic seed, and integration/acceptance scripts |
+| `tests/` | Unit tests |
+| `storage/evidence/` | Private local evidence files, excluded from version control |
+| `docs/` | Implementation requirements and verification status |
