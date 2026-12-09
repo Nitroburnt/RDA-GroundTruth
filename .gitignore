@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+dist/
+.env*
+!.env.example
+storage/evidence/*
+!.gitkeep
+coverage/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+*.pem
+*.key
+.DS_Store
+Thumbs.db

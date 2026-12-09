@@ -1,0 +1,8 @@
+.chart {
+  inline-size: 100%;
+  block-size: 170px;
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-block-end: 20px;
+}

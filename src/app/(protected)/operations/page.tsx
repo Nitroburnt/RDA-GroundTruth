@@ -1,0 +1,3 @@
+import Portal from '@/app/portal';
+export const dynamic='force-dynamic';
+export default async function Page({searchParams}:{searchParams:Promise<{section?:string;q?:string;page?:string;match?:string;status?:string}>}){const query=await searchParams;return <Portal kind="operations" section={query.section} query={query.q} page={query.page} match={query.match} status={query.status}/>}
