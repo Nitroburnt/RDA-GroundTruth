@@ -13,7 +13,9 @@
     "auth:migrate": "tsx scripts/auth-migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "test:integration": "tsx scripts/integration-test.ts",
-    "test:acceptance": "tsx scripts/acceptance-test.ts"
+    "test:acceptance": "tsx scripts/acceptance-test.ts",
+    "db:locations": "tsx scripts/import-locations.ts",
+    "receiver:account": "tsx scripts/receiver-account.ts"
   },
   "repository": {
     "type": "git",
@@ -28,6 +30,7 @@
   "homepage": "https://github.com/Nitroburnt/RDA-ImpactBridge#readme",
   "dependencies": {
     "better-auth": "^1.7.30",
+    "fflate": "0.8.4",
     "lucide-react": "^1.89.0",
     "next": "^16.5.1",
     "pg": "^8.23.1",

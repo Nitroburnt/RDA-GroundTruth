@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { locationContext } from '@/lib/location-search';
+import { customSectorOption, fundingSectors } from '@/lib/funding-sectors';
 import { currentProfile } from '@/lib/session';
 import { transaction } from '@/lib/transaction';
 import { sendProposal, decideProposal } from '@/services/funding';
@@ -69,17 +71,37 @@ async function saveDonor(form: FormData) {
 async function createRequest(form: FormData) {
   const me = await actor([...partnerships,'DONOR']);
   const donor = me.role==='DONOR' ? me.donor_id : input(form,'donor',id);
-  await change(me, `INSERT INTO funding_requests(donor_id,partnership_owner_id,budget_inr,preferred_vertical,preferred_location,notes,created_by)
-    SELECT d.id, CASE WHEN $7='PARTNERSHIP_EXEC' THEN $6 ELSE d.account_owner_id END,$2,$3,$4,$5,$6 FROM donors d
-    WHERE d.id=$1 AND ($7<>'PARTNERSHIP_EXEC' OR d.account_owner_id=$6)`,
-    [donor,input(form,'budget',amount),input(form,'vertical',label),input(form,'location',label),input(form,'notes',notes),me.user_id,me.role], 'The donor account is unavailable.');
+  const selected=Number(field(form,'locationId'));
+  const locationError='Select a preferred location from the suggestions.';
+  if(!Number.isInteger(selected)||selected<=0||selected>2147483647)throw new FieldError('location',locationError);
+  const budget=input(form,'budget',amount);
+  // Offers already open in an older client can still submit their typed sector.
+  const legacySector = !form.has('sector') && form.has('vertical');
+  const sectorChoice = legacySector ? customSectorOption
+    : input(form,'sector',z.enum([...fundingSectors,customSectorOption],{error:'Select a preferred sector.'}));
+  const sector = sectorChoice===customSectorOption
+    ? input(form,legacySector?'vertical':'customSector',z.string().min(2,'Enter a sector name with at least 2 characters.').max(150))
+    : sectorChoice;
+  const offerNotes=input(form,'notes',notes);
+  await transaction(async client=>{
+    const place=(await client.query('SELECT id,name,region,district,country,feature FROM geographic_places WHERE id=$1',[selected])).rows[0];
+    if(!place||field(form,'location')!==place.name)throw new FieldError('location',locationError);
+    const display=place.name+' · '+locationContext(place);
+    const result=await client.query(`INSERT INTO funding_requests(
+      donor_id,partnership_owner_id,budget_inr,preferred_vertical,preferred_location,notes,created_by,preferred_place_id,preferred_place_label)
+      SELECT d.id, CASE WHEN $7='PARTNERSHIP_EXEC' THEN $6 ELSE d.account_owner_id END,$2,$3,$4,$5,$6,$8,$9 FROM donors d
+      WHERE d.id=$1 AND ($7<>'PARTNERSHIP_EXEC' OR d.account_owner_id=$6)`,
+      [donor,budget,sector,place.name,offerNotes,me.user_id,me.role,place.id,display]);
+    if(!result.rowCount)throw new Error('The donor account is unavailable.');
+  },me.user_id);
 }
 
 async function assignOwner(form: FormData) {
   const me = await actor(['PARTNERSHIP_MANAGER']);
   await change(me, `UPDATE funding_requests SET partnership_owner_id=$1,updated_at=now()
-    WHERE id=$2 AND EXISTS(SELECT 1 FROM profiles WHERE user_id=$1 AND role='PARTNERSHIP_EXEC' AND active)`,
-    [field(form,'owner'),input(form,'request',id)], 'The request or executive is unavailable.');
+    WHERE id=$2 AND status='OPEN' AND partnership_owner_id IS NULL
+      AND EXISTS(SELECT 1 FROM profiles WHERE user_id=$1 AND role='PARTNERSHIP_EXEC' AND active)`,
+    [field(form,'owner'),input(form,'request',id)], 'Select an active executive for an open offer without an owner.');
 }
 
 async function closeRequest(form: FormData) {
@@ -89,14 +111,14 @@ async function closeRequest(form: FormData) {
   ), withdrawn AS (
     UPDATE proposals SET status='WITHDRAWN',updated_at=now() FROM closed
     WHERE proposals.request_id=closed.id AND proposals.status='SENT'
-  ) SELECT id FROM closed`,[input(form,'request',id)],'The open request is unavailable.');
+  ) SELECT id FROM closed`,[input(form,'request',id)],'The open offer is unavailable.');
 }
 
 async function requestAssessment(form: FormData) {
   const me = await actor(partnerships);
   await change(me, `INSERT INTO assessments(request_id,status,needs) SELECT id,'REQUESTED',$4 FROM funding_requests
     WHERE id=$1 AND status='OPEN' AND ($2='PARTNERSHIP_MANAGER' OR partnership_owner_id=$3)`,
-    [input(form,'request',id),me.role,me.user_id,input(form,'needs',notes)], 'The funding request is unavailable.');
+    [input(form,'request',id),me.role,me.user_id,input(form,'needs',notes)], 'The funding offer is unavailable.');
 }
 
 async function assignAssessment(form: FormData) {
@@ -252,8 +274,65 @@ async function publishReport(form: FormData) {
   }, me.user_id, true);
 }
 
+async function saveReceiverOrganization(form: FormData) {
+  const me = await actor(['OPERATIONS_MANAGER']);
+  const name = input(form,'name',label);
+  const type = input(form,'type',z.enum(['COMPANY','INSTITUTION','NONPROFIT','OTHER']));
+  const location = input(form,'location',z.string().max(150)) || null;
+  const description = input(form,'description',notes) || null;
+  const receiver = field(form,'receiver');
+  if (receiver) {
+    await change(me,`UPDATE receiver_organizations SET name=$1,organization_type=$2,location=$3,description=$4,updated_at=now()
+      WHERE id=$5`,[name,type,location,description,input(form,'receiver',id)],'The organization is unavailable.');
+    return;
+  }
+  await change(me,`INSERT INTO receiver_organizations(name,organization_type,location,description) VALUES($1,$2,$3,$4)`,
+    [name,type,location,description],'The organization could not be created.');
+}
+
+async function assignReceiver(form: FormData) {
+  const me = await actor(['OPERATIONS_MANAGER']);
+  await change(me,`UPDATE projects SET receiver_id=$1,updated_at=now()
+    WHERE id=$2 AND status<>'CANCELLED' AND (receiver_id IS NULL OR status IN ('DRAFT','READY'))
+      AND EXISTS(SELECT 1 FROM receiver_organizations WHERE id=$1)`,
+    [input(form,'receiver',id),input(form,'project',id)],'The receiver assignment is unavailable or locked.');
+}
+
+async function recordDeliveryEntry(form: FormData) {
+  const me = await actor(['OPERATIONS_MANAGER']);
+  const project = input(form,'project',id);
+  const entryDay = input(form,'day',day);
+  const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format();
+  if (entryDay>today) throw new FieldError('day','Choose today or an earlier date.');
+  const description = input(form,'description',z.string().min(2).max(500));
+  const spent = field(form,'spent') ? input(form,'spent',z.string().regex(/^\d{1,12}(\.\d{1,2})?$/,'Enter a nonnegative INR amount with at most two decimal places.')) : '0';
+  const minutes = field(form,'minutes') ? input(form,'minutes',count) : 0;
+  if (Number(spent)===0 && minutes===0) throw new Error('Enter an amount spent or work time greater than zero.');
+  const entry = input(form,'entry',id);
+  await transaction(async client => {
+    const available = await client.query(`SELECT id FROM projects WHERE id=$1 AND receiver_id IS NOT NULL
+      AND status IN ('ACTIVE','COMPLETED') FOR UPDATE`,[project]);
+    if (!available.rowCount) throw new Error('Assign a receiver to an active or completed project first.');
+    const saved = await client.query(`INSERT INTO project_delivery_entries(id,project_id,entry_on,description,spent_inr,work_minutes,recorded_by)
+      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING`,[entry,project,entryDay,description,spent,minutes,me.user_id]);
+    if (saved.rowCount) return;
+    const retry = await client.query(`SELECT 1 FROM project_delivery_entries WHERE id=$1 AND project_id=$2 AND entry_on=$3
+      AND description=$4 AND spent_inr=$5 AND work_minutes=$6 AND recorded_by=$7 AND voided_at IS NULL`,
+    [entry,project,entryDay,description,spent,minutes,me.user_id]);
+    if (!retry.rowCount) throw new Error('This entry has already been used. Refresh the page to record another entry.');
+  },me.user_id);
+}
+
+async function voidDeliveryEntry(form: FormData) {
+  const me = await actor(['OPERATIONS_MANAGER']);
+  await change(me,`UPDATE project_delivery_entries SET voided_at=now(),voided_by=$1,void_reason=$2
+    WHERE id=$3 AND project_id=$4 AND voided_at IS NULL`,[me.user_id,input(form,'reason',z.string().min(2).max(500)),
+    input(form,'entry',id),input(form,'project',id)],'The delivery entry is unavailable or already voided.');
+}
+
 const formActions = {createProposal,decide,saveDonor,createRequest,assignOwner,closeRequest,requestAssessment,assignAssessment,submitAssessment,
-  approveAssessment,assignLead,saveInventory,assignProjectOwner,saveMilestone,createTask,completeProject,submitProgress,review,createReport,draftReport,publishReport};
+  approveAssessment,assignLead,saveInventory,assignProjectOwner,saveMilestone,createTask,completeProject,submitProgress,review,createReport,draftReport,publishReport,
+  saveReceiverOrganization,assignReceiver,recordDeliveryEntry,voidDeliveryEntry};
 
 export async function submitPortalForm(action: string, form:FormData) {
   if (!Object.hasOwn(formActions,action)) return {message:'This action is unavailable.',ok:false,status:404};

@@ -10,6 +10,8 @@ ImpactBridge brings funding and delivery into one locally hosted application. Pa
 
 Operations assigns a lead to plan milestones and tasks. Field workers submit progress and photographic evidence for review. Approved submissions drive verified progress, while rule-based red, amber, and green health indicators explain risks and deadlines. Partnerships publishes report snapshots, and donors see their own verified projects, shared evidence, and reports.
 
+Receiver organizations have their own dashboard for active and completed projects. They can review project scope, planned dates, verified milestones, recorded spending, and logged work time. Operations records actuals separately from donor commitments.
+
 The demo uses synthetic users, organizations, projects, and evidence. Budgets and allocations are commitments, not payments or expenditure. Reports are demonstration progress summaries, not audited statutory CSR reports.
 
 ## Technology stack
@@ -110,10 +112,11 @@ Run these commands in order:
 ```powershell
 npm run auth:migrate
 npm run db:migrate
+npm run db:locations
 npm run db:seed
 ```
 
-The commands apply Better Auth tables, application migrations, and synthetic demo data. The seed is repeatable and does not reset existing workflow changes. Use a fresh dedicated database if you need the original demo state.
+The commands apply Better Auth and application migrations, import a geographic catalog, and seed synthetic demo data. The location import uses the [GeoNames downloads](https://download.geonames.org/export/dump/) once during setup. It loads the full India extract, worldwide populated places from cities500, and international administrative areas. Searches then run in local PostgreSQL. To add detailed regions for another country, run `npm run db:locations -- XX` with its two-letter country code. The search returns known places from the imported data. Geographic data is provided by [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The seed is repeatable and does not reset existing workflow changes. Use a fresh dedicated database if you need the original demo state.
 
 ### 6. Start the application
 
@@ -140,22 +143,45 @@ Public signup is disabled. Each email follows `<name>@impactbridge.local`, and i
 | --- | --- | --- |
 | `manager` | Partnerships Manager | Manage donor accounts and ownership, monitor funding, and publish reports |
 | `executive`, `executive2` | Partnerships Executive | Work with assigned donor accounts, requests, and proposals |
-| `operations` | Operations Manager | Manage assessments and assignments, monitor risk, and close completed projects |
+| `operations` | Operations Manager | Manage assessments, assignments, receiver organizations, and project delivery |
 | `lead`, `lead2` | Team Lead | Plan milestones and tasks, assign supervised workers, and review submissions |
 | `worker`, `worker2` | Field Worker | View assigned tasks, submit progress and photos, and see review history |
 | `donor`, `donor2`, `donor3`, `donor4` | Donor | Review own proposals and see own verified projects, evidence, and published reports |
+| `receiver`, `receiver2` | Receiver | View the Demo Community Clinic or Demo Learning Centre portfolio, respectively |
 
-The synthetic seed includes 12 users, 4 donors, 6 funding requests, 3 assessments, 18 projects, 8 proposals, 54 milestones, 108 tasks, 70 submissions, 25 demonstration evidence images, and 20 reports. It covers Education, Healthcare, Skill Development, Environment, and Rural Development.
+The synthetic seed includes 14 users, 2 receiver organizations, 2 delivery entries, 4 donors, 6 funding offers, 3 assessments, 18 projects, 8 proposals, 54 milestones, 108 tasks, 70 submissions, 25 demonstration evidence images, and 20 reports. It covers Education, Healthcare, Skill Development, Environment, and Rural Development.
 
 ## Try the workflow
 
-1. Sign in as `executive`. In **Project matching**, select Aster Foundation's Education request and send the proposal for **Learning spaces initiative**. Sign in as `donor` and accept it from **Proposals**. The funding request shows the allocated and remaining budget.
+1. Sign in as `executive`. In **Project matching**, select Aster Foundation’s Education offer and send the proposal for **Learning spaces initiative**. Sign in as `donor` and accept it from **Proposals**. The funding offer shows the allocated and remaining budget.
 2. As `operations`, assign a lead to the active project. As that lead, create a milestone and assign a task to a supervised field worker.
 3. As the assigned worker, submit progress. A 100% claim requires an image. As the lead, approve the submission or return it with a reason. Approved progress appears in the project views.
 4. Open **Operations → Overview** for project health and the action queue. As `manager`, create or schedule a report, preview its draft, and publish it. The donor can view the published snapshot or print current verified project progress.
-5. For the assessment route, record a request for a site without a suitable ready project. Request an assessment from **Project matching**, assign it in **Operations → Assessments**, submit it as the assigned lead, and approve it as `operations`. The ready project can then be proposed to the donor.
+5. For the assessment route, record an offer for a site without a suitable ready project. Request an assessment from **Project matching**, assign it in **Operations → Assessments**, submit it as the assigned lead, and approve it as `operations`. The ready project can then be proposed to the donor.
 
 Demo records persist as you use them, so a proposal already sent or accepted will no longer be available for the same step.
+
+### Set up a receiver
+
+If you are updating an existing installation, run `npm run db:migrate` from the project directory before opening the receiver pages. Run `npm run db:seed` if you also want the synthetic receiver demo accounts.
+
+1. Sign in as `operations` and create the organization under **Receivers**.
+2. Under **Projects**, open **Manage receiver and delivery** for the project and select the organization. Each project has one receiver. An existing assignment is locked once the project is active or completed.
+3. For an active or completed project, record actual INR spent, work time in minutes, or both. Use a description appropriate for the receiver. To correct a record, void it with a reason and enter the correct values. The receiver sees totals based on current entries, and Operations keeps the voided entry and reason.
+4. From the repository directory, a local administrator can provision an account with the following PowerShell commands. Use the exact organization name created in step 1 and an unused email. Repeat for each representative who needs access.
+
+```powershell
+$receiverPassword = Read-Host 'Temporary receiver password (12–128 characters)' -AsSecureString
+$env:IMPACTBRIDGE_RECEIVER_PASSWORD = [System.Net.NetworkCredential]::new('', $receiverPassword).Password
+try {
+    npm run receiver:account -- 'Example Institution' 'representative@example.invalid' 'Example Representative'
+} finally {
+    Remove-Item Env:IMPACTBRIDGE_RECEIVER_PASSWORD
+    Remove-Variable receiverPassword
+}
+```
+
+5. Sign in as the receiver and open **Projects** to view the organization’s project details, milestones, and dated spending and work log. Planned dates follow the project schedule. Logged time is the sum of recorded work, and spending is the sum of recorded INR entries.
 
 ## Tests and project layout
 

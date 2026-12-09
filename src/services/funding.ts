@@ -32,22 +32,28 @@ export async function decideProposal(proposalId: string, actorId: string, decisi
 }
 
 
+// Both the candidate list and proposal creation apply this predicate.
+export const fundingProjectFit = `
+  p.status='READY' AND p.donor_id IS NULL
+  AND (r.preferred_vertical IS NULL OR lower(r.preferred_vertical)=lower(p.vertical))
+  AND funding_place_matches(r.preferred_location,r.preferred_place_id,p.site,p.district,p.state,
+    EXISTS(SELECT 1 FROM assessments a WHERE a.id=p.assessment_id AND a.request_id=r.id))
+  AND p.estimate_inr <= r.budget_inr-COALESCE(
+    (SELECT sum(amount_inr) FROM proposals WHERE request_id=r.id AND status='ACCEPTED'),0)
+  AND NOT EXISTS (SELECT 1 FROM proposals WHERE request_id=r.id AND project_id=p.id AND status='SENT')`;
+
 export async function sendProposal(requestId: string, projectId: string, actor: string) {
   return transaction(async client => {
     const request = await client.query(`SELECT r.id FROM funding_requests r JOIN profiles me ON me.user_id=$2 AND me.active
       WHERE r.id=$1 AND r.status='OPEN' AND (me.role='PARTNERSHIP_MANAGER' OR
       (me.role='PARTNERSHIP_EXEC' AND r.partnership_owner_id=me.user_id)) FOR UPDATE OF r`, [requestId,actor]);
-    if (!request.rowCount) throw new Error('The funding request is unavailable.');
+    if (!request.rowCount) throw new Error('The funding offer is unavailable.');
     await client.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[projectId]);
     const sent = await client.query(`INSERT INTO proposals(request_id,project_id,amount_inr,scope_snapshot,sent_by)
       SELECT r.id,p.id,p.estimate_inr,jsonb_build_object('title',p.title,'site',p.site,'scope',p.scope,
         'target',p.target_beneficiaries,'start',p.start_on,'due',p.due_on,'vertical',p.vertical),$3
       FROM funding_requests r CROSS JOIN projects p
-      WHERE r.id=$1 AND p.id=$2 AND p.status='READY' AND p.donor_id IS NULL
-        AND (r.preferred_vertical IS NULL OR lower(r.preferred_vertical)=lower(p.vertical))
-        AND (r.preferred_location IS NULL OR lower(r.preferred_location) IN (lower(p.site),lower(p.district),lower(p.state)))
-        AND p.estimate_inr <= r.budget_inr-COALESCE((SELECT sum(amount_inr) FROM proposals WHERE request_id=r.id AND status='ACCEPTED'),0)
-        AND NOT EXISTS (SELECT 1 FROM proposals WHERE request_id=r.id AND project_id=p.id AND status='SENT')
+      WHERE r.id=$1 AND p.id=$2 AND ${fundingProjectFit}
       RETURNING id`,[requestId,projectId,actor]);
     if (!sent.rowCount) throw new Error('The project no longer matches the available budget or already has a pending proposal.');
     return sent.rows[0].id as string;

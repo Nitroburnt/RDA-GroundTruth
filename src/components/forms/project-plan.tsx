@@ -10,17 +10,24 @@ export default function ProjectPlan({project,milestones,workers,editable,showTas
   return <div className="projectPlan">
     <h3>Milestones</h3>
     {!milestones.length && <p className="muted">No milestones planned yet.</p>}
-    {milestones.map(milestone=><details key={milestone.id}>
-      <summary>{milestone.title} · {Math.round(Number(milestone.verified_pct))}% verified</summary>
+    {milestones.map(milestone=>{
+      const pct = Math.max(0, Math.min(100, Math.round(Number(milestone.verified_pct || 0))));
+      return <details key={milestone.id}>
+      <summary>{milestone.title} · {pct}% verified</summary>
+      <div className="milestoneMeta">
+        <div className="progress" role="progressbar" aria-label={`${milestone.title} verified progress`} aria-valuenow={pct}><span style={{width:`${pct}%`}}/></div>
+      </div>
       <p>{milestone.description}</p><p>Due {milestone.due_date||'not set'}</p>
       {editable && <details><summary>Edit milestone</summary><MilestoneForm project={project} milestone={milestone}/></details>}
       {showTasks && milestone.tasks.map(task=><div className="item" key={task.id}>
         <b>{task.title}</b><p>{task.verified_pct}% verified · Due {task.due_date||'not set'}</p>
+        <div className="milestoneMeta"><div className="progress" role="progressbar" aria-label={`${task.title} verified progress`} aria-valuenow={Number(task.verified_pct)}><span style={{width:`${task.verified_pct}%`}}/></div></div>
         <p>{task.description}</p><p>{task.target_description}</p>
         {editable && <details><summary>Edit or reassign task</summary><TaskForm milestone={milestone.id} workers={workers} task={task}/></details>}
       </div>)}
       {editable && <details><summary>Assign a new task</summary><TaskForm milestone={milestone.id} workers={workers}/></details>}
-    </details>)}
+    </details>;
+    })}
     {editable && <details><summary>Add a milestone</summary><MilestoneForm project={project}/></details>}
   </div>;
 }

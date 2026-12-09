@@ -8,6 +8,8 @@
 - [x] Implement report scheduling, due dates, draft previews, publication, and immutable, donor-scoped print views. New snapshots include reporting dates, publisher ID, and source update IDs. Donors can also print the live verified summary for their projects.
 - [x] Add role navigation, mobile worker shortcuts, field validation and retry feedback, private image access, and a safe offline fallback. Provide scoped proposal history for Partnerships and searchable, paginated operational lists.
 - [x] Verify the workflow over HTTP and PostgreSQL with synthetic fixtures.
+- [x] Add receiver organizations, organization-scoped accounts, and project assignments. Display active and completed projects, planned dates, and verified milestone progress in the receiver portal.
+- [x] Add dated actual spending and work-time entries with retry protection and auditable voids. Verify receiver isolation and totals over HTTP.
 - [ ] Perform on-screen verification at 1440, 1024, 768, and 360 CSS pixels, including keyboard interaction.
 - [ ] Verify the browser's automatic cross-session refresh, actual print output, local installability, and physical phone camera/gallery behavior. Phone installation needs a trusted HTTPS origin.
 
@@ -19,3 +21,25 @@
 - The HTTP suite also checked staff proposal filters, two report pages, field-specific date errors, live summary isolation, and new snapshot provenance. It verified that a project title change appeared in the live view while the published report retained the original title.
 - The service-worker tests exercised the public cache list, offline fallback, and exclusion of private API responses. The manifest and offline route also responded over HTTP.
 - The in-app browser's saved origin permission denied observation of localhost. The checklist leaves browser rendering, installation, and physical-device items open.
+
+### Receiver dashboard verification
+
+- Applied the SQL migration and repeatable synthetic seed to the local database. Verified demo sign-in and dashboard rendering over HTTP on `localhost:3000`.
+- ESLint, the production build with TypeScript checks, all 12 unit tests, and the PostgreSQL integration suite passed.
+- The production HTTP acceptance suite passed creation and provisioning of a test receiver organization, guards for all seven roles, cross-organization denial on direct URLs, and private no-store dashboard responses. It verified that ready projects are hidden until activation, assignments lock on activation, invalid ledger inputs are rejected, retries are idempotent, and INR totals, work minutes, and correction audit records are accurate. It also verified that approved milestones appeared in the receiver portal, and that evidence and pending claim details remained private.
+- Browser viewport and keyboard checks for the receiver screens are still open.
+- Removed the shared sign-in query’s dependency on the receiver column. Confirmed the live local database contains the receiver schema and verified authenticated HTTP responses for donor funding offers, the receiver dashboard, and Operations receiver management. TypeScript and ESLint passed after the change.
+
+### Funding offer sector verification
+
+- The production build, ESLint, and all 12 unit tests passed. Authenticated HTTP checks confirmed the sector labels on the donor, Partnerships, and Operations pages.
+- The HTTP acceptance suite verified preset sector saving, rejection of an invalid option and a blank custom sector, and the custom sector workflow through assessment and matching to a project.
+
+### Portal pagination build verification
+
+- Moved shared pagination settings out of the PostgreSQL query module and marked the query module as server-only. The Next.js 16.5.1 Turbopack production build, including TypeScript, passed. Turbopack reported filesystem tracing warnings in the evidence storage module.
+- ESLint and all 12 unit tests passed. The HTTP acceptance suite initially could not connect to local PostgreSQL and passed after the database was started, including staff proposal filtering and report pagination. Authenticated requests to the local Partnerships reports and Donor projects pages returned HTTP 200 with the expected content.
+
+### Funding offer ownership verification
+
+- The production build, ESLint, all 12 unit tests, and the HTTP acceptance suite passed. The suite verified that managers can assign an open, unassigned offer once, the manager and assigned executive see the saved name on a fresh request, and closed offers have no assignment control. Direct requests to reassign an offer or assign a closed offer were rejected.

@@ -26,7 +26,7 @@ function attribute(tag:string, name:string) {
 
 async function page(route:string, session?:Session) {
   const response = await fetch(origin+route,{headers:session?{cookie:session.cookie}:{},redirect:'manual'});
-  return {status:response.status, html:await response.text(), location:response.headers.get('location')};
+  return {status:response.status, html:await response.text(), location:response.headers.get('location'),cacheControl:response.headers.get('cache-control')};
 }
 
 async function action(session:Session, route:string, selector:(form:string)=>boolean, fields:Record<string,Field>) {
@@ -50,8 +50,8 @@ async function action(session:Session, route:string, selector:(form:string)=>boo
 const button = (label:string) => (form:string)=>form.includes('>'+label+'</button>');
 const recordButton = (label:string, id:string) => (form:string)=>button(label)(form)&&form.includes('value="'+id+'"');
 
-async function script(name:string,env:NodeJS.ProcessEnv) {
-  const child=spawn(process.execPath,['--import','tsx','scripts/'+name+'.ts'],{env,stdio:'inherit',windowsHide:true});
+async function script(name:string,env:NodeJS.ProcessEnv,args:string[] = []) {
+  const child=spawn(process.execPath,['--import','tsx','scripts/'+name+'.ts',...args],{env,stdio:'inherit',windowsHide:true});
   const [status]=await once(child,'exit');
   assert.equal(status,0,name);
 }
@@ -73,7 +73,13 @@ async function run() {
     await script('migrate',env);
     await script('seed',env);
     await script('seed',env);
-    const expected={profiles:12,donors:4,funding_requests:6,assessments:3,projects:18,proposals:8,milestones:54,tasks:108,progress_updates:70,evidence:25,reports:20};
+    await db.query(`INSERT INTO geographic_places(id,name,search_text,country_code,country,region,district,feature,population) VALUES
+      (1264527,'Chennai','Chennai Madras Tamil Nadu India','IN','India','Tamil Nadu','Chennai district','P.PPLA',4000000),
+      (1269515,'Jaipur','Jaipur Rajasthan India','IN','India','Rajasthan','Jaipur district','P.PPLA',3000000),
+      (1255053,'Tamil Nadu','Tamil Nadu India','IN','India','Tamil Nadu',NULL,'A.ADM1',70000000),
+      (90000001,'Rampur','Rampur Sitapur Uttar Pradesh India','IN','India','Uttar Pradesh','Sitapur','P.PPL',300),
+      (90000002,'Rampur','Rampur Patna Bihar India','IN','India','Bihar','Patna','P.PPL',400)`);
+    const expected={profiles:14,receiver_organizations:2,project_delivery_entries:2,donors:4,funding_requests:6,assessments:3,projects:18,proposals:8,milestones:54,tasks:108,progress_updates:70,evidence:25,reports:20};
     for(const [table,total] of Object.entries(expected)){
       const count=await db.query('SELECT count(*)::int AS total FROM '+table);
       assert.equal(count.rows[0].total,total,table);
@@ -119,13 +125,15 @@ async function run() {
     const worker=await signIn('worker','operations');
     const donor=await signIn('donor','donor');
     const other=await signIn('donor2','donor');
+    const receiver=await signIn('receiver','receiver');
+    const otherReceiver=await signIn('receiver2','receiver');
     assert.equal((await page('/operations?section=projects',donor)).location,'/donor');
     assert.equal((await page('/operations?section=reviews',worker)).location,'/operations');
     assert.equal((await page('/partnerships')).location,'/login');
     const signup=await fetch(origin+'/api/auth/sign-up/email',{method:'POST',headers:{origin,'content-type':'application/json'},
       body:JSON.stringify({name:'Synthetic signup',email:'new@impactbridge.local',password:'notAuthorized123!'})});
     assert.ok(!signup.ok);
-    console.log('PASS: repeatable synthetic seed, six roles, route guards and disabled signup');
+    console.log('PASS: repeatable synthetic seed, seven roles, route guards and disabled signup');
 
     const assertSaved=async(...args:Parameters<typeof action>)=>{
       const result=await action(...args);
@@ -151,18 +159,102 @@ async function run() {
     assert.equal((await post('createTask',{},worker)).status,403);
     assert.equal((await post('review',{},worker)).status,403);
     assert.equal((await post('publishReport',{},executive)).status,403);
+    assert.equal((await page('/receiver')).location,'/login');
+    assert.equal((await page('/receiver',donor)).location,'/donor');
+    assert.equal((await page('/operations?section=receivers',receiver)).location,'/receiver');
+    assert.equal((await page('/operations?section=receivers',lead)).location,'/operations');
+    const initialReceiver=await page('/receiver',receiver);
+    assert.equal(initialReceiver.status,200);
+    assert.match(initialReceiver.cacheControl??'',/private.*no-store/);
+    assert.match(initialReceiver.html,/Demo Community Clinic/);
+    assert.match(initialReceiver.html,/Community health outreach/);
+    assert.match(initialReceiver.html,/₹12,500\.50/);
+    assert.match(initialReceiver.html,/24 h 30 min/);
+    assert.doesNotMatch(initialReceiver.html,/₹5,00,000|Demo Learning Centre/);
+    const seedProject='00000000-0000-4000-8000-000000000003';
+    const seedDetail='/receiver?section=projects&project='+seedProject;
+    assert.match((await page(seedDetail,receiver)).html,/Screening supplies and outreach sessions/);
+    assert.equal((await page(seedDetail,otherReceiver)).status,404);
+    assert.equal((await page('/receiver?section=projects&project=invalid',receiver)).status,404);
+    assert.doesNotMatch((await page('/receiver',otherReceiver)).html,/Community health outreach|₹12,500\.50/);
+    await assertSaved(ops,'/operations?section=receivers',button('Save organization'),{name:'Acceptance Learning Institution',type:'INSTITUTION',location:'Chennai'});
+    const receiverOrg=await one('SELECT id FROM receiver_organizations WHERE name=$1',['Acceptance Learning Institution']);
+    await script('receiver-account',{...env,IMPACTBRIDGE_RECEIVER_PASSWORD:'ImpactDemo-receiver3-2026!'},['Acceptance Learning Institution','receiver3@impactbridge.local','Demo Coordinator']);
+    const newReceiver=await signIn('receiver3','receiver');
+    assert.match((await page('/receiver',newReceiver)).html,/no active or completed projects/);
+    const seededReceiverOrg=await one('SELECT receiver_id FROM profiles WHERE user_id=$1',[receiver.id]);
+    assert.equal((await post('assignReceiver',{project:seedProject,receiver:receiverOrg.id},ops)).status,400);
+    assert.equal((await post('assignReceiver',{project:seedProject,receiver:receiverOrg.id},receiver)).status,403);
     await assertSaved(manager,'/partnerships?section=donors',button('Save donor account'),{
       name:'Acceptance Synthetic Trust',contact:'Demo contact',email:'synthetic@example.invalid',owner:executive.id
     });
     assert.equal((await one('SELECT account_owner_id FROM donors WHERE name=$1',['Acceptance Synthetic Trust'])).account_owner_id,executive.id);
     const donorId=(await one('SELECT donor_id FROM profiles WHERE user_id=$1',[donor.id])).donor_id;
+    const ownershipOffer=randomUUID();
+    const closedOffer=randomUUID();
+    await db.query(`INSERT INTO funding_requests(id,donor_id,budget_inr,status,notes,created_by)
+      VALUES ($1,$3,1000,'OPEN','Acceptance ownership offer',$4),
+             ($2,$3,1000,'CLOSED','Acceptance closed unassigned offer',$4)`,[ownershipOffer,closedOffer,donorId,manager.id]);
+    const ownershipPage='/partnerships?section=requests&q=Acceptance+ownership+offer';
+    const closedOfferPage='/partnerships?section=requests&status=CLOSED&q=Acceptance+closed+unassigned+offer';
+    const otherExecutive=await one('SELECT id FROM "user" WHERE email=$1',['executive2@impactbridge.local']);
+    const assignment={request:ownershipOffer,owner:executive.id};
+    assert.equal((await post('assignOwner',assignment,executive)).status,403);
+    assert.match((await page(ownershipPage,executive)).html,/No offers match these filters/);
+    const closedUnassigned=await page(closedOfferPage,manager);
+    assert.match(closedUnassigned.html,/<span class="badge">CLOSED<\/span>/);
+    assert.doesNotMatch(closedUnassigned.html,/\/api\/workflow\/assignOwner/);
+    assert.equal((await post('assignOwner',{...assignment,request:closedOffer},manager)).status,400);
+    await assertSaved(manager,ownershipPage,recordButton('Assign owner',ownershipOffer),{owner:executive.id});
+    assert.equal((await post('assignOwner',{...assignment,owner:otherExecutive.id},manager)).status,400);
+    for(const session of [manager,executive]){
+      const refreshed=await page(ownershipPage,session);
+      assert.equal(refreshed.status,200);
+      assert.match(refreshed.html,/<p>Relationship owner: (?:<!-- -->)?Partnership Executive<\/p>/);
+      assert.doesNotMatch(refreshed.html,/\/api\/workflow\/assignOwner/);
+    }
+    await assertSaved(manager,ownershipPage,recordButton('Close offer',ownershipOffer),{});
+    const closedAssigned=await page(ownershipPage+'&status=CLOSED',manager);
+    assert.match(closedAssigned.html,/<p>Relationship owner: (?:<!-- -->)?Partnership Executive<\/p>/);
+    assert.doesNotMatch(closedAssigned.html,/\/api\/workflow\/(assignOwner|closeRequest)/);
+    console.log('PASS: open unassigned offers accept one owner, and assigned names persist through refresh and closure');
     const day=(offset:number)=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
 
-    await assertSaved(donor,requests,button('Record request'),{budget:'100000.25',vertical:'Education',location:'Test Learning Site',notes:'Acceptance fixture'});
-    const request=await one('SELECT id FROM funding_requests WHERE donor_id=$1 AND preferred_location=$2',[donorId,'Test Learning Site']);
-    await assertSaved(ops,portfolio,button('Save inventory project'),{title:'Acceptance Learning Project',vertical:'Education',site:'Test Learning Site',
+    const offerPage=await page(requests,donor);
+    assert.match(offerPage.html,/<input(?=[^>]*name="location")(?=[^>]*role="combobox")[^>]*>/);
+    assert.match(offerPage.html,/<textarea(?=[^>]*name="notes")(?=[^>]*rows="6")[^>]*>/);
+    const locationSearch=async(query:string)=>{
+      const response=await fetch(origin+'/api/locations?'+new URLSearchParams({q:query}),{headers:{cookie:donor.cookie}});
+      assert.equal(response.status,200);
+      return (await response.json()).locations as {id:number;name:string;context:string}[];
+    };
+    assert.equal((await locationSearch('madra'))[0].name,'Chennai');
+    assert.ok((await locationSearch('tamil na')).some(place=>place.name==='Tamil Nadu'));
+    const villages=await locationSearch('rampu');
+    assert.equal(villages.length,2);
+    assert.ok(villages.some(place=>place.context.includes('Sitapur')));
+    assert.ok(villages.some(place=>place.context.includes('Patna')));
+    assert.deepEqual(await locationSearch('Unlisted fictional location'),[]);
+    assert.match(offerPage.html,/Preferred sector[\s\S]*?<select[^>]+name="sector"[\s\S]*?Healthcare[\s\S]*?Custom sector/);
+    assert.doesNotMatch(offerPage.html,/Preferred vertical/);
+    const invalidLocation=await action(donor,requests,button('Record offer'),{budget:'100000.25',sector:'Education',location:'Unknown test location',locationId:'1264527'});
+    assert.equal(invalidLocation.status,400);
+    assert.equal(JSON.parse(invalidLocation.html).field,'location');
+    const offerNotes='Acceptance fixture\nA second line of notes.';
+    await assertSaved(donor,requests,button('Record offer'),{budget:'100000.25',sector:'Education',location:'Chennai',locationId:'1264527',notes:offerNotes});
+    const request=await one('SELECT id,notes,preferred_vertical,preferred_place_id,preferred_place_label FROM funding_requests WHERE donor_id=$1 AND preferred_location=$2',[donorId,'Chennai']);
+    assert.equal(request.preferred_vertical,'Education');
+    assert.equal(request.preferred_place_id,1264527);
+    assert.match(request.preferred_place_label,/Tamil Nadu/);
+    assert.equal(request.notes.replaceAll('\r\n','\n'),offerNotes);
+    await assertSaved(ops,portfolio,button('Save inventory project'),{title:'Acceptance Learning Project',vertical:'Education',site:'Chennai',
       scope:'Synthetic project with an executable site deliverable.',target:'90',estimate:'40000.25',status:'READY'});
     const project=await one('SELECT id FROM projects WHERE title=$1',['Acceptance Learning Project']);
+    const delivery='/operations?section=delivery&match='+project.id;
+    const receiverDetail='/receiver?section=projects&project='+project.id;
+    assert.match((await page(portfolio,ops)).html,/Manage receiver and delivery/);
+    await assertSaved(ops,delivery,recordButton('Assign receiver',project.id),{receiver:receiverOrg.id});
+    assert.equal((await page(receiverDetail,newReceiver)).status,404);
     const match='/partnerships?section=matching&match='+request.id;
     assert.match((await page(match,executive)).html,/Acceptance Learning Project/);
     await assertSaved(executive,match,recordButton('Send proposal',project.id),{});
@@ -179,6 +271,30 @@ async function run() {
     assert.match(overview,/PENDING PROPOSALS/);
     const accepted=await one('SELECT status,allocated_inr,donor_id FROM projects WHERE id=$1',[project.id]);
     assert.deepEqual(accepted,{status:'ACTIVE',allocated_inr:'40000.25',donor_id:donorId});
+    assert.match((await page(receiverDetail,newReceiver)).html,/No spend recorded/);
+    assert.equal((await page(receiverDetail,receiver)).status,404);
+    assert.equal((await post('assignReceiver',{project:project.id,receiver:seededReceiverOrg.receiver_id},ops)).status,400);
+    const entry={entry:randomUUID(),project:project.id,day:day(-1),spent:'1250.75',minutes:'95',description:'Materials and setup'};
+    assert.equal((await post('recordDeliveryEntry',entry,newReceiver)).status,403);
+    assert.equal((await post('recordDeliveryEntry',entry,lead)).status,403);
+    assert.equal((await post('recordDeliveryEntry',{...entry,day:day(2)},ops)).status,400);
+    assert.equal((await post('recordDeliveryEntry',{...entry,spent:'-1'},ops)).status,400);
+    assert.equal((await post('recordDeliveryEntry',{...entry,spent:'0',minutes:'0'},ops)).status,400);
+    await assertSaved(ops,delivery,recordButton('Record entry',project.id),entry);
+    assert.equal((await post('recordDeliveryEntry',entry,ops)).status,200);
+    assert.equal((await post('recordDeliveryEntry',{...entry,spent:'2500'},ops)).status,400);
+    const timeOnly={entry:randomUUID(),project:project.id,day:day(-1),minutes:'35',description:'Travel and preparation'};
+    await assertSaved(ops,delivery,recordButton('Record entry',project.id),timeOnly);
+    const deliveryView=(await page(receiverDetail,newReceiver)).html;
+    assert.match(deliveryView,/₹1,250\.75/);
+    assert.match(deliveryView,/2 h 10 min/);
+    assert.doesNotMatch(deliveryView,/₹40,000\.25/);
+    assert.equal((await post('voidDeliveryEntry',{project:project.id,entry:timeOnly.entry,reason:'Duplicate work log'},newReceiver)).status,403);
+    await assertSaved(ops,delivery,recordButton('Void entry',timeOnly.entry),{reason:'Duplicate work log'});
+    const corrected=(await page(receiverDetail,newReceiver)).html;
+    assert.doesNotMatch(corrected,/Duplicate work log|Travel and preparation|2 h 10 min/);
+    assert.match(corrected,/1 h 35 min/);
+    assert.equal((await one(`SELECT count(*)::int n FROM audit_events WHERE entity_type='project_delivery_entries' AND entity_id=$1 AND actor_id=$2`,[timeOnly.entry,ops.id])).n,2);
     await assertSaved(ops,portfolio,recordButton('Assign lead',project.id),{lead:lead.id});
     await assertSaved(lead,portfolio,recordButton('Save milestone',project.id),{title:'Learning session',description:'Synthetic verification',weight:'2',due:day(3)});
     const milestone=await one('SELECT id FROM milestones WHERE project_id=$1',[project.id]);
@@ -204,6 +320,7 @@ async function run() {
     assert.equal((await page('/api/evidence/'+pending.evidence,worker)).status,200);
     assert.equal((await page('/api/evidence/'+pending.evidence)).status,401);
     assert.equal((await one('SELECT verified_pct FROM verified_tasks WHERE id=$1',[task.id])).verified_pct,0);
+    assert.match((await page(receiverDetail,newReceiver)).html,/aria-valuenow="0"/);
     await assertSaved(lead,reviews,recordButton('Return',pending.id),{decision:'RETURNED',reason:'Please include the completed session.'});
     assert.match((await page('/operations?section=history',worker)).html,/Please include the completed session/);
     await assertSaved(worker,taskPage,submit,{pct:'100',note:'Completed with demonstration evidence',files:photo});
@@ -213,6 +330,11 @@ async function run() {
     assert.equal(readyEvidence.status,200);
     assert.equal(readyEvidence.headers.get('cache-control'),'private, no-store');
     assert.equal((await page('/api/evidence/'+submitted.evidence,other)).status,404);
+    assert.equal((await page('/api/evidence/'+submitted.evidence,newReceiver)).status,404);
+    const verifiedReceiver=(await page(receiverDetail,newReceiver)).html;
+    assert.match(verifiedReceiver,/aria-valuenow="100"/);
+    assert.match(verifiedReceiver,/Learning session/);
+    assert.doesNotMatch(verifiedReceiver,/synthetic\.png|Claim awaiting review/);
     assert.equal((await one('SELECT verified_pct FROM verified_tasks WHERE id=$1',[task.id])).verified_pct,100);
     assert.match((await page('/donor?section=projects&q=Acceptance+Learning',donor)).html,/aria-valuenow="100"/);
     assert.doesNotMatch((await page('/donor?section=projects',other)).html,/Acceptance Learning Project/);
@@ -223,6 +345,8 @@ async function run() {
     assert.doesNotMatch(live.html,new RegExp('api/evidence/'+pending.evidence));
     assert.equal((await page('/summary/'+project.id,other)).status,404);
     await assertSaved(ops,portfolio,recordButton('Complete project',project.id),{});
+    assert.match((await page(receiverDetail,newReceiver)).html,/COMPLETED/);
+    console.log('PASS: receiver provisioning, organization scope, verified milestones, actual spend and time, idempotent logging, correction audit and evidence boundaries');
     console.log('PASS: budget intake, matching, proposal, owner scope, assignment, private upload, return, approval and project closure');
 
     await assertSaved(manager,reports,button('Schedule report'),{project:project.id,kind:'Monthly',start:day(-2),end:day(0),due:day(2),mode:'DUE'});
@@ -256,14 +380,22 @@ async function run() {
     await assert.rejects(()=>db.query('DELETE FROM reports WHERE id=$1',[report.id]),/immutable/);
     console.log('PASS: report schedule, preview scope, verified evidence, publish and immutable snapshot');
 
-    await assertSaved(donor,requests,button('Record request'),{budget:'150000',vertical:'Environment',location:'Test Custom Site'});
-    const custom=await one('SELECT id FROM funding_requests WHERE donor_id=$1 AND preferred_location=$2',[donorId,'Test Custom Site']);
+    const customOffer={budget:'150000',sector:'custom',location:'Jaipur',locationId:'1269515'};
+    const missingCustomSector=await action(donor,requests,button('Record offer'),customOffer);
+    assert.equal(missingCustomSector.status,400);
+    assert.equal(JSON.parse(missingCustomSector.html).field,'customSector');
+    const invalidSector=await action(donor,requests,button('Record offer'),{...customOffer,sector:'unknown'});
+    assert.equal(invalidSector.status,400);
+    assert.equal(JSON.parse(invalidSector.html).field,'sector');
+    await assertSaved(donor,requests,button('Record offer'),{...customOffer,customSector:'  Urban Biodiversity  '});
+    const custom=await one('SELECT id,preferred_vertical FROM funding_requests WHERE donor_id=$1 AND preferred_location=$2',[donorId,'Jaipur']);
+    assert.equal(custom.preferred_vertical,'Urban Biodiversity');
     const noMatch='/partnerships?section=matching&match='+custom.id;
     assert.match((await page(noMatch,executive)).html,/No eligible projects/);
     await assertSaved(executive,noMatch,button('Request assessment'),{request:custom.id,needs:'Synthetic site needs analysis'});
     const assessment=await one('SELECT id FROM assessments WHERE request_id=$1',[custom.id]);
     await assertSaved(ops,assessments,recordButton('Assign assessment',assessment.id),{lead:lead.id});
-    const detail={site:'Test Custom Site',district:'Test District',state:'Test State',vertical:'Environment',needs:'Establish site baseline',
+    const detail={site:'Jaipur',district:'Jaipur',state:'Rajasthan',vertical:'Urban Biodiversity',needs:'Establish site baseline',
       scope:'Synthetic deliverable and timeline',start:day(0),end:day(25),cost:'60000',target:'50'};
     await assertSaved(lead,assessments,recordButton('Submit assessment',assessment.id),detail);
     await assertSaved(ops,assessments,recordButton('Return for revision',assessment.id),{decision:'RETURNED',reason:'Add a baseline.'});
@@ -279,7 +411,7 @@ async function run() {
     assert.match(risk,/Action queue/);
     assert.match(risk,/school reading circles/i);
     assert.ok((await one("SELECT count(*)::int n FROM audit_events WHERE entity_id=$1",[custom.id])).n>0);
-    await assertSaved(manager,'/partnerships?section=requests',recordButton('Close request',custom.id),{});
+    await assertSaved(manager,'/partnerships?section=requests',recordButton('Close offer',custom.id),{});
     assert.equal((await one('SELECT status FROM funding_requests WHERE id=$1',[custom.id])).status,'CLOSED');
     const manifest=await fetch(origin+'/manifest.webmanifest').then(response=>response.json());
     assert.equal(manifest.display,'standalone');

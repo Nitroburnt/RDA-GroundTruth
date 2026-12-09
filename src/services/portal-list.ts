@@ -1,11 +1,7 @@
+import 'server-only';
+
 import { pool } from '@/lib/db';
-
-export const PORTAL_PAGE_SIZE=20;
-
-export function pageNumber(value:unknown) {
-  const parsed=Number(value);
-  return Number.isSafeInteger(parsed)&&parsed>0&&parsed<=100000 ? parsed : 1;
-}
+import { PORTAL_PAGE_SIZE } from '@/lib/portal-pagination';
 
 export async function readPortalList<Row extends import('pg').QueryResultRow=import('pg').QueryResultRow>(sql:string,params:unknown[],options:{
   active:boolean;query:string;status:string;page:number;order:string;

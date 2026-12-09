@@ -9,4 +9,7 @@ export async function currentProfile() {
  if (!result.rowCount) redirect('/login?inactive=1');
  return result.rows[0] as { user_id:string; role:string; donor_id:string|null };
 }
-export function portal(role:string) { return role==='DONOR' ? '/donor' : role.startsWith('PARTNERSHIP_') ? '/partnerships' : '/operations'; }
+export function portal(role:string) {
+ if (role==='RECEIVER') return '/receiver';
+ return role==='DONOR' ? '/donor' : role.startsWith('PARTNERSHIP_') ? '/partnerships' : '/operations';
+}

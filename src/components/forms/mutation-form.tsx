@@ -12,8 +12,8 @@ export async function sendForm(operation:string, body:FormData) {
   }
 }
 
-export default function MutationForm({operation,children,className}:{
-  operation:string;children:ReactNode;className?:string
+export default function MutationForm({operation,children,className,resetOnSuccess=false}:{
+  operation:string;children:ReactNode;className?:string;resetOnSuccess?:boolean
 }) {
   const router=useRouter();
   const [pending,setPending]=useState(false);
@@ -29,7 +29,10 @@ export default function MutationForm({operation,children,className}:{
     const result=await sendForm(operation,body);
     setPending(false);
     setState(result);
-    if(result.ok)router.refresh();
+    if(result.ok){
+      if(resetOnSuccess)form.reset();
+      router.refresh();
+    }
     else if('field' in result&&result.field){
       // Wait until React re-enables the fieldset before focusing the invalid control.
       requestAnimationFrame(()=>{
