@@ -1,4 +1,4 @@
-import MutationForm from './mutation-form';
+﻿import MutationForm from './mutation-form';
 
 type Person = { user_id:string; name:string; role:string };
 type Task = { id:string; title:string; description:string|null; target_description:string|null; assignee_id:string|null; due_date:string|null; verified_pct:number };
@@ -8,7 +8,7 @@ export default function ProjectPlan({project,milestones,workers,editable,showTas
   project:string;milestones:Milestone[];workers:Person[];editable:boolean;showTasks:boolean
 }) {
   return <div className="projectPlan">
-    <h3>Milestones</h3>
+    <h3>Project Line Items (Milestones)</h3>
     {!milestones.length && <p className="muted">No milestones planned yet.</p>}
     {milestones.map(milestone=>{
       const pct = Math.max(0, Math.min(100, Math.round(Number(milestone.verified_pct || 0))));
@@ -18,7 +18,7 @@ export default function ProjectPlan({project,milestones,workers,editable,showTas
         <div className="progress" role="progressbar" aria-label={`${milestone.title} verified progress`} aria-valuenow={pct}><span style={{width:`${pct}%`}}/></div>
       </div>
       <p>{milestone.description}</p><p>Due {milestone.due_date||'not set'}</p>
-      {editable && <details><summary>Edit milestone</summary><MilestoneForm project={project} milestone={milestone}/></details>}
+      {editable && <details><summary>Edit project line item</summary><MilestoneForm project={project} milestone={milestone}/></details>}
       {showTasks && milestone.tasks.map(task=><div className="item" key={task.id}>
         <b>{task.title}</b><p>{task.verified_pct}% verified · Due {task.due_date||'not set'}</p>
         <div className="milestoneMeta"><div className="progress" role="progressbar" aria-label={`${task.title} verified progress`} aria-valuenow={Number(task.verified_pct)}><span style={{width:`${task.verified_pct}%`}}/></div></div>
@@ -28,18 +28,18 @@ export default function ProjectPlan({project,milestones,workers,editable,showTas
       {editable && <details><summary>Assign a new task</summary><TaskForm milestone={milestone.id} workers={workers}/></details>}
     </details>;
     })}
-    {editable && <details><summary>Add a milestone</summary><MilestoneForm project={project}/></details>}
+    {editable && <details><summary>Add a project line item (milestone)</summary><MilestoneForm project={project}/></details>}
   </div>;
 }
 
 function MilestoneForm({project,milestone}:{project:string;milestone?:Milestone}) {
   return <MutationForm operation="saveMilestone">
     <input type="hidden" name="project" value={project}/><input type="hidden" name="milestone" value={milestone?.id||''}/>
-    <label>Milestone title<input name="title" defaultValue={milestone?.title} required maxLength={150}/></label>
+    <label>Project line item (milestone)<input name="title" defaultValue={milestone?.title} required maxLength={150}/></label>
     <label>MoU deliverable<textarea name="description" defaultValue={milestone?.description||''} maxLength={2000}/></label>
     <label>Weight<input name="weight" type="number" min="0.01" step="0.01" defaultValue={milestone?.weight||1} required/></label>
     <label>Due date<input name="due" type="date" defaultValue={milestone?.due_date||''} required/></label>
-    <button>Save milestone</button>
+    <button>Save project line item</button>
   </MutationForm>;
 }
 
@@ -55,3 +55,4 @@ function TaskForm({milestone,workers,task}:{milestone:string;workers:Person[];ta
     <button disabled={!workers.length}>Save task</button>
   </MutationForm>;
 }
+

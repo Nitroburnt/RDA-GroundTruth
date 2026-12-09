@@ -1,4 +1,4 @@
-import { transaction } from '@/lib/transaction';
+﻿import { transaction } from '@/lib/transaction';
 import { pool } from '@/lib/db';
 
 // The caller must derive actorId from an authenticated session, never request input.
@@ -36,8 +36,8 @@ export async function decideProposal(proposalId: string, actorId: string, decisi
 export const fundingProjectFit = `
   p.status='READY' AND p.donor_id IS NULL
   AND (r.preferred_vertical IS NULL OR lower(r.preferred_vertical)=lower(p.vertical))
-  AND funding_place_matches(r.preferred_location,r.preferred_place_id,p.site,p.district,p.state,
-    EXISTS(SELECT 1 FROM assessments a WHERE a.id=p.assessment_id AND a.request_id=r.id))
+  AND (r.preferred_location IS NULL OR r.preferred_location='' OR p.site ILIKE '%'||r.preferred_location||'%' OR p.district ILIKE '%'||r.preferred_location||'%' OR p.state ILIKE '%'||r.preferred_location||'%' OR r.preferred_location ILIKE '%'||p.site||'%')
+  AND (p.assessment_id IS NULL OR EXISTS(SELECT 1 FROM assessments a WHERE a.id=p.assessment_id AND a.request_id=r.id))
   AND p.estimate_inr <= r.budget_inr-COALESCE(
     (SELECT sum(amount_inr) FROM proposals WHERE request_id=r.id AND status='ACCEPTED'),0)
   AND NOT EXISTS (SELECT 1 FROM proposals WHERE request_id=r.id AND project_id=p.id AND status='SENT')`;
@@ -59,3 +59,4 @@ export async function sendProposal(requestId: string, projectId: string, actor: 
     return sent.rows[0].id as string;
   },actor);
 }
+

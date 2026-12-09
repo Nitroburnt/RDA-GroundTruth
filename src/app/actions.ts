@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { locationContext } from '@/lib/location-search';
+﻿import { z } from 'zod';
 import { customSectorOption, fundingSectors } from '@/lib/funding-sectors';
 import { currentProfile } from '@/lib/session';
 import { transaction } from '@/lib/transaction';
@@ -68,13 +67,62 @@ async function saveDonor(form: FormData) {
     [name,contact,email,owner,...(donor ? [id.parse(donor)] : [])], 'The donor or account owner is unavailable.');
 }
 
+async function deleteDonor(form: FormData) {
+  const me = await actor(['PARTNERSHIP_MANAGER']);
+  await change(me, `DELETE FROM donors d WHERE d.id=$1
+    AND NOT EXISTS (SELECT 1 FROM funding_requests r WHERE r.donor_id=d.id)
+    AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.donor_id=d.id)
+    AND NOT EXISTS (SELECT 1 FROM profiles pr WHERE pr.donor_id=d.id)`,
+    [input(form,'donor',id)], 'Donor account cannot be removed because it has linked records.');
+}
+
+async function saveExecutive(form: FormData) {
+  const me = await actor(['PARTNERSHIP_MANAGER']);
+  const userId = field(form,'user');
+  const name = input(form,'name',label);
+  const email = z.email('Enter a valid email address.').parse(field(form,'email').toLowerCase());
+  const password = field(form,'password');
+  if (userId) {
+    await transaction(async client => {
+      const dup = await client.query(`SELECT id FROM "user" WHERE email=$1 AND id<>$2`,[email,userId]);
+      if(dup.rowCount) throw new Error('Another account with this email already exists.');
+      await client.query(`UPDATE "user" SET name=$1,email=$2,"updatedAt"=now() WHERE id=$3`,[name,email,userId]);
+      const result = await client.query(`UPDATE profiles SET role='PARTNERSHIP_EXEC',active=true,donor_id=NULL,supervisor_id=NULL,receiver_id=NULL,updated_at=now() WHERE user_id=$1 AND role='PARTNERSHIP_EXEC'`,[userId]);
+      if(!result.rowCount) throw new Error('Executive account not found.');
+    }, me.user_id);
+    return;
+  }
+  const pwd = z.string().min(8,'Password must be at least 8 characters.').max(128).parse(password);
+  const { hashPassword } = await import('better-auth/crypto');
+  const passwordHash = await hashPassword(pwd);
+  await transaction(async client => {
+    const existing = await client.query(`SELECT id FROM \"user\" WHERE lower(email)=lower($1)`,[email]);
+    if(existing.rowCount) throw new Error('An account with this email already exists.');
+    const newId = crypto.randomUUID();
+    await client.query(`INSERT INTO \"user\"(id,name,email,\"emailVerified\",\"createdAt\",\"updatedAt\") VALUES($1,$2,$3,false,now(),now())`,[newId,name,email]);
+    await client.query(`INSERT INTO account(id,\"accountId\",\"providerId\",\"userId\",password,\"createdAt\",\"updatedAt\") VALUES($1,$2,'credential',$3,$4,now(),now())`,[crypto.randomUUID(), newId, newId, passwordHash]);
+    await client.query(`INSERT INTO profiles(user_id,role,active) VALUES($1,'PARTNERSHIP_EXEC',true)
+      ON CONFLICT(user_id) DO UPDATE SET role='PARTNERSHIP_EXEC',active=true,donor_id=NULL,supervisor_id=NULL,receiver_id=NULL,updated_at=now()`,[newId]);
+  }, me.user_id);
+}
+
+async function deleteExecutive(form: FormData) {
+  const me = await actor(['PARTNERSHIP_MANAGER']);
+  const userId = input(form,'user',id);
+  if(userId === me.user_id) throw new Error('You cannot remove your own account.');
+  await change(me, `UPDATE profiles SET active=false,updated_at=now()
+    WHERE user_id=$1 AND role='PARTNERSHIP_EXEC' AND active=true
+    AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.account_owner_id=$1)
+    AND NOT EXISTS (SELECT 1 FROM funding_requests r WHERE r.partnership_owner_id=$1)
+    AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.partnership_owner_id=$1)`,
+    [userId], 'Executive cannot be removed while linked to donors/offers/projects. Reassign first.');
+}
+
 async function createRequest(form: FormData) {
   const me = await actor([...partnerships,'DONOR']);
   const donor = me.role==='DONOR' ? me.donor_id : input(form,'donor',id);
-  const selected=Number(field(form,'locationId'));
-  const locationError='Select a preferred location from the suggestions.';
-  if(!Number.isInteger(selected)||selected<=0||selected>2147483647)throw new FieldError('location',locationError);
-  const budget=input(form,'budget',amount);
+  const location = input(form,'location',z.string().trim().min(2,'Enter a preferred location.').max(150));
+  const budget=input(form,'budget',z.coerce.number().finite().gte(10000,'Indicative budget must be at least 10,000 INR.'));
   // Offers already open in an older client can still submit their typed sector.
   const legacySector = !form.has('sector') && form.has('vertical');
   const sectorChoice = legacySector ? customSectorOption
@@ -84,14 +132,11 @@ async function createRequest(form: FormData) {
     : sectorChoice;
   const offerNotes=input(form,'notes',notes);
   await transaction(async client=>{
-    const place=(await client.query('SELECT id,name,region,district,country,feature FROM geographic_places WHERE id=$1',[selected])).rows[0];
-    if(!place||field(form,'location')!==place.name)throw new FieldError('location',locationError);
-    const display=place.name+' · '+locationContext(place);
     const result=await client.query(`INSERT INTO funding_requests(
-      donor_id,partnership_owner_id,budget_inr,preferred_vertical,preferred_location,notes,created_by,preferred_place_id,preferred_place_label)
-      SELECT d.id, CASE WHEN $7='PARTNERSHIP_EXEC' THEN $6 ELSE d.account_owner_id END,$2,$3,$4,$5,$6,$8,$9 FROM donors d
+      donor_id,partnership_owner_id,budget_inr,preferred_vertical,preferred_location,notes,created_by)
+      SELECT d.id, CASE WHEN $7='PARTNERSHIP_EXEC' THEN $6 ELSE d.account_owner_id END,$2,$3,$4,$5,$6 FROM donors d
       WHERE d.id=$1 AND ($7<>'PARTNERSHIP_EXEC' OR d.account_owner_id=$6)`,
-      [donor,budget,sector,place.name,offerNotes,me.user_id,me.role,place.id,display]);
+      [donor,budget,sector,location,offerNotes,me.user_id,me.role]);
     if(!result.rowCount)throw new Error('The donor account is unavailable.');
   },me.user_id);
 }
@@ -99,9 +144,9 @@ async function createRequest(form: FormData) {
 async function assignOwner(form: FormData) {
   const me = await actor(['PARTNERSHIP_MANAGER']);
   await change(me, `UPDATE funding_requests SET partnership_owner_id=$1,updated_at=now()
-    WHERE id=$2 AND status='OPEN' AND partnership_owner_id IS NULL
+    WHERE id=$2 AND status='OPEN'
       AND EXISTS(SELECT 1 FROM profiles WHERE user_id=$1 AND role='PARTNERSHIP_EXEC' AND active)`,
-    [field(form,'owner'),input(form,'request',id)], 'Select an active executive for an open offer without an owner.');
+    [field(form,'owner'),input(form,'request',id)], 'Select an active Partnership Executive for an open offer.');
 }
 
 async function closeRequest(form: FormData) {
@@ -112,6 +157,12 @@ async function closeRequest(form: FormData) {
     UPDATE proposals SET status='WITHDRAWN',updated_at=now() FROM closed
     WHERE proposals.request_id=closed.id AND proposals.status='SENT'
   ) SELECT id FROM closed`,[input(form,'request',id)],'The open offer is unavailable.');
+}
+
+async function reopenRequest(form: FormData) {
+  const me=await actor(['PARTNERSHIP_MANAGER']);
+  await change(me,`UPDATE funding_requests SET status='OPEN',updated_at=now() WHERE id=$1 AND status='CLOSED'`,
+    [input(form,'request',id)],'The closed offer is unavailable.');
 }
 
 async function requestAssessment(form: FormData) {
@@ -155,7 +206,7 @@ async function approveAssessment(form: FormData) {
     UPDATE assessments SET status='APPROVED',reviewed_by=$2,updated_at=now()
     WHERE id=$1 AND status='SUBMITTED' RETURNING *
   ) INSERT INTO projects(title,vertical,site,district,state,scope,target_beneficiaries,estimate_inr,assessment_id,partnership_owner_id,start_on,due_on,status)
-    SELECT 'Community project · '||a.site,a.vertical,a.site,a.district,a.state,a.proposed_scope,a.target_beneficiaries,
+    SELECT 'Community project Â· '||a.site,a.vertical,a.site,a.district,a.state,a.proposed_scope,a.target_beneficiaries,
       a.estimate_inr,a.id,r.partnership_owner_id,a.planned_start,a.planned_end,'READY'
     FROM approved a JOIN funding_requests r ON r.id=a.request_id`, [assessment,me.user_id], 'The submitted assessment is unavailable.');
 }
@@ -330,7 +381,7 @@ async function voidDeliveryEntry(form: FormData) {
     input(form,'entry',id),input(form,'project',id)],'The delivery entry is unavailable or already voided.');
 }
 
-const formActions = {createProposal,decide,saveDonor,createRequest,assignOwner,closeRequest,requestAssessment,assignAssessment,submitAssessment,
+const formActions = {createProposal,decide,saveDonor,deleteDonor,saveExecutive,deleteExecutive,createRequest,assignOwner,closeRequest,reopenRequest,requestAssessment,assignAssessment,submitAssessment,
   approveAssessment,assignLead,saveInventory,assignProjectOwner,saveMilestone,createTask,completeProject,submitProgress,review,createReport,draftReport,publishReport,
   saveReceiverOrganization,assignReceiver,recordDeliveryEntry,voidDeliveryEntry};
 
@@ -351,4 +402,7 @@ export async function submitPortalForm(action: string, form:FormData) {
     return {message:error instanceof Error?error.message:'The change could not be saved.',ok:false,status:400};
   }
 }
+
+
+
 

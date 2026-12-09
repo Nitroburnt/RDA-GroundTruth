@@ -1,16 +1,16 @@
-# ImpactBridge
+﻿# ImpactBridge
 
 ## Problem statement
 
-Nirmaan Organization manages corporate social responsibility (CSR) partnerships, project activities, and progress through spreadsheets and email. Donor commitments, milestones, field evidence, and reporting deadlines are spread across files and conversations. Partnerships and Operations spend time reconciling updates, have difficulty seeing current progress, and must assemble donor reports manually.
+Nirmaan Organization manages corporate social responsibility (CSR) partnerships, project activities, and progress through spreadsheets and email. Donor commitments, Project Line Items (Milestones), field evidence, and reporting deadlines are spread across files and conversations. Partnerships and Operations spend time reconciling updates, have difficulty seeing current progress, and must assemble donor reports manually.
 
 ## How ImpactBridge solves it
 
-ImpactBridge brings funding and delivery into one locally hosted application. Partnerships records an indicative donor budget and preferences, then matches it to an eligible ready project or requests a need assessment. The donor reviews a proposal, and acceptance allocates the project against the available budget.
+ImpactBridge brings funding and delivery into one locally hosted application. Partnerships records an indicative donor budget and preferences, then matches it to an eligible ready project or requests a Need Assessment. The donor reviews a proposal, and acceptance allocates the project against the available budget.
 
-Operations assigns a lead to plan milestones and tasks. Field workers submit progress and photographic evidence for review. Approved submissions drive verified progress, while rule-based red, amber, and green health indicators explain risks and deadlines. Partnerships publishes report snapshots, and donors see their own verified projects, shared evidence, and reports.
+Operations assigns a lead to plan Project Line Items (Milestones) and tasks. Field Workers submit progress and photographic evidence for review. Approved submissions drive verified progress, while rule-based red, amber, and green health indicators explain risks and deadlines. Partnerships publishes report snapshots, and donors see their own verified projects, shared evidence, and reports.
 
-Receiver organizations have their own dashboard for active and completed projects. They can review project scope, planned dates, verified milestones, recorded spending, and logged work time. Operations records actuals separately from donor commitments.
+Receiver organizations have their own dashboard for active and completed projects. They can review project scope, planned dates, verified Project Line Items (Milestones), recorded spending, and logged work time. Operations records actuals separately from donor commitments.
 
 The demo uses synthetic users, organizations, projects, and evidence. Budgets and allocations are commitments, not payments or expenditure. Reports are demonstration progress summaries, not audited statutory CSR reports.
 
@@ -142,22 +142,22 @@ Public signup is disabled. Each email follows `<name>@impactbridge.local`, and i
 | Account names | Role | Main responsibilities |
 | --- | --- | --- |
 | `manager` | Partnerships Manager | Manage donor accounts and ownership, monitor funding, and publish reports |
-| `executive`, `executive2` | Partnerships Executive | Work with assigned donor accounts, requests, and proposals |
+| `executive`, `executive2` | Partnerships Executive (Executive 1-5) | Work with assigned donor accounts, requests, and proposals |
 | `operations` | Operations Manager | Manage assessments, assignments, receiver organizations, and project delivery |
-| `lead`, `lead2` | Team Lead | Plan milestones and tasks, assign supervised workers, and review submissions |
+| `lead`, `lead2` | Project Lead | Plan Project Line Items (Milestones) and tasks, assign supervised workers, and review submissions |
 | `worker`, `worker2` | Field Worker | View assigned tasks, submit progress and photos, and see review history |
 | `donor`, `donor2`, `donor3`, `donor4` | Donor | Review own proposals and see own verified projects, evidence, and published reports |
 | `receiver`, `receiver2` | Receiver | View the Demo Community Clinic or Demo Learning Centre portfolio, respectively |
 
-The synthetic seed includes 14 users, 2 receiver organizations, 2 delivery entries, 4 donors, 6 funding offers, 3 assessments, 18 projects, 8 proposals, 54 milestones, 108 tasks, 70 submissions, 25 demonstration evidence images, and 20 reports. It covers Education, Healthcare, Skill Development, Environment, and Rural Development.
+The synthetic seed includes 14 users, 2 receiver organizations, 2 delivery entries, 4 donors, 6 Corporate / Donor funding offers, 3 assessments, 18 projects, 8 proposals, 54 Project Line Items (Milestones), 108 tasks, 70 submissions, 25 demonstration evidence images, and 20 reports. It covers Education, Healthcare, Skill Development, Environment, and Rural Development.
 
 ## Try the workflow
 
-1. Sign in as `executive`. In **Project matching**, select Aster Foundation’s Education offer and send the proposal for **Learning spaces initiative**. Sign in as `donor` and accept it from **Proposals**. The funding offer shows the allocated and remaining budget.
-2. As `operations`, assign a lead to the active project. As that lead, create a milestone and assign a task to a supervised field worker.
+1. Sign in as `executive`. In **Project Matching**, select Aster Foundation’s Education offer and send the proposal for **Learning spaces initiative**. Sign in as `donor` and accept it from **Proposals**. The Corporate / Donor funding offer shows the allocated and remaining budget.
+2. As `operations`, assign a lead to the active project. As that lead, create a milestone and assign a task to a supervised Field Worker.
 3. As the assigned worker, submit progress. A 100% claim requires an image. As the lead, approve the submission or return it with a reason. Approved progress appears in the project views.
 4. Open **Operations → Overview** for project health and the action queue. As `manager`, create or schedule a report, preview its draft, and publish it. The donor can view the published snapshot or print current verified project progress.
-5. For the assessment route, record an offer for a site without a suitable ready project. Request an assessment from **Project matching**, assign it in **Operations → Assessments**, submit it as the assigned lead, and approve it as `operations`. The ready project can then be proposed to the donor.
+5. For the assessment route, record an offer for a site without a suitable ready project. Request an assessment from **Project Matching**, assign it in **Operations → Assessments**, submit it as the assigned lead, and approve it as `operations`. The ready project can then be proposed to the donor.
 
 Demo records persist as you use them, so a proposal already sent or accepted will no longer be available for the same step.
 
@@ -181,7 +181,7 @@ try {
 }
 ```
 
-5. Sign in as the receiver and open **Projects** to view the organization’s project details, milestones, and dated spending and work log. Planned dates follow the project schedule. Logged time is the sum of recorded work, and spending is the sum of recorded INR entries.
+5. Sign in as the receiver and open **Projects** to view the organization’s project details, Project Line Items (Milestones), and dated spending and work log. Planned dates follow the project schedule. Logged time is the sum of recorded work, and spending is the sum of recorded INR entries.
 
 ## Tests and project layout
 
@@ -206,3 +206,5 @@ Integration tests use local PostgreSQL. The acceptance test requires a successfu
 | `tests/` | Unit tests |
 | `storage/evidence/` | Private local evidence files, excluded from version control |
 | `docs/` | Implementation requirements and verification status |
+
+

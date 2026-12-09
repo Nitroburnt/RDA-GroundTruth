@@ -1,6 +1,6 @@
-import MutationForm from './mutation-form';
+﻿import MutationForm from './mutation-form';
 
-type RequestItem = { id:string; donor:string; status:string; preferred_vertical:string|null; preferred_location:string|null; preferred_place_label:string|null; budget_inr:string; allocated:string };
+type RequestItem = { id:string; donor:string; status:string; preferred_vertical:string|null; preferred_location:string|null; budget_inr:string; allocated:string };
 type Candidate = { id:string; title:string; site:string; district:string|null; state:string|null; scope:string|null; vertical:string; estimate_inr:string; target_beneficiaries:number|null };
 
 const money = (amount:number) => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(amount);
@@ -13,9 +13,9 @@ export default function Matching({requests,candidates,selected}:{requests:Reques
     <h2>Find a project for a commitment</h2>
     <form method="get" className="formgrid filterToolbar">
       <input type="hidden" name="section" value="matching"/>
-      <label>Funding offer<select name="match" defaultValue={request?.id||''} required>
+      <label>Corporate / Donor Offer<select name="match" defaultValue={request?.id||''} required>
         <option value="" disabled>Select offer</option>
-        {open.map(request=><option key={request.id} value={request.id}>{request.donor} · {request.preferred_vertical} · {request.preferred_place_label||request.preferred_location} · {money(Number(request.budget_inr)-Number(request.allocated))} remaining</option>)}
+        {open.map(request=><option key={request.id} value={request.id}>{request.donor} · {request.preferred_vertical} · {request.preferred_location} · {money(Number(request.budget_inr)-Number(request.allocated))} remaining</option>)}
       </select></label>
       <button disabled={!open.length}>Find eligible projects</button>
     </form>
@@ -31,3 +31,5 @@ export default function Matching({requests,candidates,selected}:{requests:Reques
     </div>}
   </section>;
 }
+
+

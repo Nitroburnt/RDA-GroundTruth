@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -113,23 +113,30 @@ export function ListPager({
   status,
   page,
   count,
+  extra,
 }: {
   section: string;
   query: string;
   status: string;
   page: number;
   count: number;
+  extra?: Record<string,string>;
 }) {
   const last = Math.max(1, Math.ceil(count / PORTAL_PAGE_SIZE));
-  const href = (target: number) => '?' + new URLSearchParams({ section, q: query, status, page: String(target) });
+  const href = (target: number) => {
+    const p = new URLSearchParams({ section, q: query, status, page: String(target) });
+    if (extra) for (const [k,v] of Object.entries(extra)) if (v) p.set(k,v);
+    return '?' + p.toString();
+  };
   if (last <= 1 && page === 1) return null;
   return (
     <nav className="paging" aria-label="List pages">
       {page > 1 && <a href={href(Math.min(page - 1, last))}>Previous</a>}
       <span>
-        Page {page} of {last} · {count} records
+        Page {page} of {last} Â· {count} records
       </span>
       {page < last && <a href={href(page + 1)}>Next</a>}
     </nav>
   );
 }
+
