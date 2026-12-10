@@ -1,9 +1,39 @@
 import { seedPortfolio } from './seed-portfolio';
 import { loadEnvConfig } from '@next/env';
 import { betterAuth } from 'better-auth';
+import { hashPassword } from 'better-auth/crypto';
 import { Pool } from 'pg';
+
+async function updateDemoSignIns(db:Pool,password:string,rotatePasswords:boolean) {
+ const client=await db.connect();
+ try {
+  await client.query('BEGIN');
+  await client.query(`UPDATE "user" SET email=split_part(email,'@',1)||'@groundtruth.local',"updatedAt"=now()
+    WHERE split_part(lower(email),'@',2)='impactbridge.local'`);
+  if(rotatePasswords){
+   const {rows}=await client.query<{id:string}>(`SELECT a.id FROM account a JOIN "user" u ON u.id=a."userId"
+     WHERE a."providerId"='credential' AND split_part(lower(u.email),'@',2)='groundtruth.local'
+     ORDER BY a.id FOR UPDATE OF a`);
+   for(const account of rows){
+    await client.query('UPDATE account SET password=$1,"updatedAt"=now() WHERE id=$2',[await hashPassword(password),account.id]);
+   }
+  }
+  await client.query('COMMIT');
+ }catch(error){
+  await client.query('ROLLBACK');
+  throw error;
+ }finally{
+  client.release();
+ }
+}
+
 async function main(){
- loadEnvConfig(process.cwd());const db=new Pool({connectionString:process.env.DATABASE_URL});
+ loadEnvConfig(process.cwd());
+ const password=process.env.GROUNDTRUTH_DEMO_PASSWORD;
+ if(!password||password.length<8||password.length>128){
+  throw new Error('Set GROUNDTRUTH_DEMO_PASSWORD in .env.local to a password of 8–128 characters.');
+ }
+ const db=new Pool({connectionString:process.env.DATABASE_URL});
  const seedAuth=betterAuth({database:db,emailAndPassword:{enabled:true,requireEmailVerification:false}});
  const people=[['manager','Partnership Manager','PARTNERSHIP_MANAGER'],['executive','Executive 1','PARTNERSHIP_EXEC'],['operations','Operations Manager','OPERATIONS_MANAGER'],['lead','Team Lead 1','TEAM_LEAD'],['worker','Field Worker','FIELD_WORKER'],['donor','Donor Representative','DONOR'],['donor2','Second Donor Representative','DONOR'],['donor3','Third Donor Representative','DONOR'],['donor4','Fourth Donor Representative','DONOR'],['lead2','Team Lead 2','TEAM_LEAD'],['worker2','Second Field Worker','FIELD_WORKER'],['executive2','Executive 2','PARTNERSHIP_EXEC'],['receiver','Clinic Representative','RECEIVER'],['receiver2','Learning Centre Representative','RECEIVER']] as const;
  const receiverOrganizations = {
@@ -16,7 +46,12 @@ async function main(){
  };
  const ids:Record<string,string>={};
  try{
-  for(const [key,name] of people){const email=`${key}@impactbridge.local`;let result=await db.query('SELECT id FROM "user" WHERE email=$1',[email]);if(!result.rowCount){await seedAuth.api.signUpEmail({body:{name,email,password:`ImpactDemo-${key}-2026!`}});result=await db.query('SELECT id FROM "user" WHERE email=$1',[email])}ids[key]=result.rows[0].id;}
+  await updateDemoSignIns(db,password,process.argv.includes('--rotate-passwords'));
+  for(const [key,name] of people){
+   const email=`${key}@groundtruth.local`;
+   const existing=await db.query<{id:string}>('SELECT id FROM "user" WHERE email=$1',[email]);
+   ids[key]=existing.rows[0]?.id ?? (await seedAuth.api.signUpEmail({body:{name,email,password}})).user.id;
+  }
   const c=await db.connect();try{await c.query('BEGIN');
    for (const organization of Object.values(receiverOrganizations)) await c.query(`INSERT INTO receiver_organizations(id,name,organization_type,location) VALUES($1,$2,'INSTITUTION',$3) ON CONFLICT(id) DO NOTHING`,[organization.id,organization.name,organization.location]);
    for(const [key,name,role] of people){

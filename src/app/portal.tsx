@@ -15,7 +15,7 @@ import ProjectPlan from '@/components/forms/project-plan';
 import { ProjectDelivery, ReceiverOrganizations } from '@/components/forms/receiver-management';
 import Refresh from './refresh';
 import CollapsibleShell from '@/components/layout/collapsible-shell';
-import ThemeToggle from '@/components/layout/theme-toggle';
+import PortalHeader from '@/components/layout/portal-header';
 import Matching from '@/components/forms/matching';
 import ProgressForm from '@/components/forms/progress-form';
 import { AlertTriangle, CalendarClock, CheckCircle2, CircleUserRound, ClipboardCheck, ClipboardList, FileCheck2, FolderKanban, History, House, IndianRupee, Send } from 'lucide-react';
@@ -234,11 +234,14 @@ export default async function Portal({kind,section='overview',query='',page='1',
    UNKNOWN: 'var(--chart-slate)',
    COMPLETED: 'var(--chart-indigo)',
  };
- const healthSlices = healthCounts.map(({ status: s, count }) => ({
-   label: s,
-   value: count,
-   color: healthColorMap[s] || 'var(--chart-slate)',
- }));
+ const projectStageSlices = [
+   ['DRAFT','Draft','var(--chart-slate)'],
+   ['READY','Ready for funding','var(--chart-sky)'],
+   ['ACTIVE','Active','var(--chart-teal)'],
+   ['COMPLETED','Completed','var(--chart-indigo)'],
+   ['CANCELLED','Cancelled','var(--chart-red)'],
+ ].map(([status,label,color]) => ({status,label,color,value:projects.filter(project=>project.status===status).length}))
+   .filter(slice=>slice.status!=='CANCELLED'||slice.value>0);
  const projectProgressBars = projects
    .filter(p => p.status === 'ACTIVE' || p.status === 'COMPLETED')
    .slice(0, 6)
@@ -256,7 +259,7 @@ export default async function Portal({kind,section='overview',query='',page='1',
  const workerPct = workerAssigned > 0 ? Math.round((workerDone / workerAssigned) * 100) : 0;
  return <CollapsibleShell hasMobileBottomNav={worker} sidebar={<><div className="sidebarNavigation"><div className="brand"><span className="mark">✳</span> GroundTruth</div><p className="sideLabel">WORKSPACE</p>{nav.filter(item=>item.id!=='profile').map(item=><PortalLink key={item.id} className={section===item.id?'navActive':undefined} aria-current={section===item.id?'page':undefined} href={`/${kind}?section=${item.id}`}>{item.label}</PortalLink>)}</div><div className="sideFoot"><a className={`profileLink${section==='profile'?' navActive':''}`} href={`/${kind}?section=profile`} aria-current={section==='profile'?'page':undefined}><CircleUserRound size={20} aria-hidden="true"/> Profile</a><SignOutButton/></div></>}>{worker&&<nav className="fieldNav" aria-label="Field worker shortcuts">
   {[{id:'overview',label:'Home',Icon:House},{id:'tasks',label:'Tasks',Icon:ClipboardList},{id:'history',label:'Updates',Icon:History},{id:'profile',label:'Profile',Icon:CircleUserRound}].map(({id,label,Icon})=><PortalLink key={id} href={'/operations?section='+id} aria-current={section===id?'page':undefined}><Icon size={19} aria-hidden="true"/>{label}</PortalLink>)}
- </nav>}{section!=='profile'&&section!=='delivery'&&<Refresh/>}<main className="content" id="overview"><header><ThemeToggle/></header><div className="pageHead"><div><p className="eyebrow">{kind.toUpperCase()} PORTAL</p><h1>{section==='overview'?(worker?'Your field work':'Your impact workspace'):activeLabel}</h1><p className="muted">{activeSection.description}</p></div><div className="role">{me.role.replaceAll('_',' ')}</div></div><div className="workspace">{section==='overview'&&<><div className="stats">
+ </nav>}{section!=='profile'&&section!=='delivery'&&<Refresh/>}<main className="content" id="overview"><PortalHeader/><div className="pageHead"><div><p className="eyebrow">{kind.toUpperCase()} PORTAL</p><h1>{section==='overview'?(worker?'Your field work':'Your impact workspace'):activeLabel}</h1><p className="muted">{activeSection.description}</p></div><div className="role">{me.role.replaceAll('_',' ')}</div></div><div className="workspace">{section==='overview'&&<><div className="stats">
   <div><div className="statHead"><small>{worker?'ASSIGNED TASKS':'ACTIVE PROJECTS'}</small><span className="statIcon" aria-hidden="true">{worker?<ClipboardList size={15}/>:<FolderKanban size={15}/>}</span></div><strong>{worker?overviewWork?.assigned:projects.filter(p=>p.status==='ACTIVE').length}</strong><p className="statSub">{worker?`${workerPct}% completed`:`${projects.length} total in scope`}</p></div>
   <div><div className="statHead"><small>{worker?'COMPLETED TASKS':ops||lead?'OPEN ASSESSMENTS':'PENDING PROPOSALS'}</small><span className="statIcon" aria-hidden="true">{worker?<CheckCircle2 size={15}/>:ops||lead?<ClipboardCheck size={15}/>:<Send size={15}/>}</span></div><strong>{worker?overviewWork?.done:ops||lead?overviewWork?.assessments:overviewFunding?.pending}</strong><p className="statSub">{worker?`${workerInProgress} in progress`:ops||lead?'Awaiting site or ops action':'Awaiting donor decision'}</p></div>
   {!worker&&<div><div className="statHead"><small>{donor?'PUBLISHED REPORTS':ops||lead?'AWAITING REVIEW':'COMMITTED FUNDING'}</small><span className="statIcon" aria-hidden="true">{donor?<FileCheck2 size={15}/>:ops||lead?<ClipboardCheck size={15}/>:<IndianRupee size={15}/>}</span></div><strong>
@@ -309,12 +312,13 @@ export default async function Portal({kind,section='overview',query='',page='1',
   </div>}
   {(ops||lead)&&<div className="dashboardGrid">
     <DonutChartCard
-      eyebrow="HEALTH"
-      title="Portfolio health mix"
-      subtitle="Status across your visible projects"
+      eyebrow="PORTFOLIO"
+      title="Project pipeline"
+      subtitle="Projects by stage"
       centerValue={String(projects.length)}
       centerLabel="Projects"
-      slices={healthSlices}
+      slices={projectStageSlices}
+      emptyText="No projects in your portfolio yet."
     />
     <BarComparisonCard
       eyebrow="VERIFIED PROGRESS"

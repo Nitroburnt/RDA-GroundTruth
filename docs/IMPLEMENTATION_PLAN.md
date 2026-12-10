@@ -91,6 +91,19 @@
 
 - The production build, ESLint, and the HTTP acceptance suite passed. In the worker portal, verified separate Choose files and Take photo controls, keyboard focus, adding and removing local image previews, and the shared three-photo limit. The browser camera path requests video only and stops the stream when the dialog closes. Physical camera capture and the phone's native capture fallback remain unverified.
 
+### Local sign-in verification
+
+- Renamed all 14 local accounts to `@groundtruth.local` in place and rotated their individually salted Better Auth password hashes. Verified every hash against the configured demo password and confirmed a local HTTP sign-in accepts the new credentials and rejects the old email and password. The shared password is configured in the ignored `.env.local` file.
+- The production build, ESLint, PostgreSQL integration suite, and HTTP acceptance suite passed. The acceptance suite verified that a legacy email and credential can be migrated without creating a second account, then signed in across all seven portal roles with its own generated test password.
+
+### Project pipeline chart verification
+
+- Verified in the Operations browser that the new chart rendered four slices across 18 projects. Its counts matched local PostgreSQL: 3 Draft, 7 Ready for funding, 7 Active and 1 Completed. The Portfolio health section is still available below the charts. ESLint and TypeScript passed.
+
+### Portal header verification
+
+- Verified in the Operations browser that GroundTruth appears on the left of the top header, opposite the theme toggle. The receiver portal uses the same header. ESLint and TypeScript passed.
+
 ### Donor proposal status verification
 
 - Authenticated local HTTP checks verified the RECEIVED status and filter, the Received date label for donors, the Sent labels for Partnerships, and the donor decision controls. TypeScript and ESLint for the changed components passed.

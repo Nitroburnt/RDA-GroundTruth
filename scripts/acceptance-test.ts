@@ -8,6 +8,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { loadEnvConfig } from '@next/env';
 import { Pool } from 'pg';
+import { hashPassword } from 'better-auth/crypto';
 import sharp from 'sharp';
 
 const port = Number(process.env.IMPACTBRIDGE_TEST_PORT || 3212);
@@ -63,7 +64,8 @@ async function run() {
   const storage=await mkdtemp(path.join(tmpdir(),'impactbridge-acceptance-'));
   const url=new URL(process.env.DATABASE_URL!);
   url.searchParams.set('options','-c search_path='+schema);
-  const env={...process.env,DATABASE_URL:url.toString(),BETTER_AUTH_URL:origin,LOCAL_EVIDENCE_DIR:storage};
+  const demoPassword=randomUUID();
+  const env={...process.env,DATABASE_URL:url.toString(),BETTER_AUTH_URL:origin,LOCAL_EVIDENCE_DIR:storage,GROUNDTRUTH_DEMO_PASSWORD:demoPassword};
   const db=new Pool({connectionString:url.toString()});
   let web:ChildProcess|undefined;
   let logs='';
@@ -72,6 +74,13 @@ async function run() {
     await script('auth-migrate',env);
     await script('migrate',env);
     await script('seed',env);
+    const legacyId=(await db.query(`UPDATE "user" SET email='manager@impactbridge.local'
+      WHERE email='manager@groundtruth.local' RETURNING id`)).rows[0].id;
+    await db.query(`UPDATE account SET password=$1 WHERE "userId"=$2 AND "providerId"='credential'`,
+      [await hashPassword(randomUUID()),legacyId]);
+    await script('seed',env,['--rotate-passwords']);
+    assert.deepEqual((await db.query('SELECT id,email FROM "user" WHERE id=$1',[legacyId])).rows,
+      [{id:legacyId,email:'manager@groundtruth.local'}]);
     await script('seed',env);
     await db.query(`INSERT INTO geographic_places(id,name,search_text,country_code,country,region,district,feature,population) VALUES
       (1264527,'Chennai','Chennai Madras Tamil Nadu India','IN','India','Tamil Nadu','Chennai district','P.PPLA',4000000),
@@ -102,9 +111,9 @@ async function run() {
       return result.rows[0];
     };
     const signIn=async(name:string,portal:string):Promise<Session>=>{
-      const email=name+'@impactbridge.local';
+      const email=name+'@groundtruth.local';
       const attempt=()=>fetch(origin+'/api/auth/sign-in/email',{method:'POST',headers:{origin,'content-type':'application/json'},
-        body:JSON.stringify({email,password:'ImpactDemo-'+name+'-2026!'})});
+        body:JSON.stringify({email,password:demoPassword})});
       let response=await attempt();
       if(response.status===429){
         const retry=Number(response.headers.get('x-retry-after'));
@@ -131,7 +140,7 @@ async function run() {
     assert.equal((await page('/operations?section=reviews',worker)).location,'/operations');
     assert.equal((await page('/partnerships')).location,'/login');
     const signup=await fetch(origin+'/api/auth/sign-up/email',{method:'POST',headers:{origin,'content-type':'application/json'},
-      body:JSON.stringify({name:'Synthetic signup',email:'new@impactbridge.local',password:'notAuthorized123!'})});
+      body:JSON.stringify({name:'Synthetic signup',email:'new@groundtruth.local',password:demoPassword})});
     assert.ok(!signup.ok);
     console.log('PASS: repeatable synthetic seed, seven roles, route guards and disabled signup');
 
@@ -179,7 +188,7 @@ async function run() {
     assert.doesNotMatch((await page('/receiver',otherReceiver)).html,/Community health outreach|₹12,500\.50/);
     await assertSaved(ops,'/operations?section=receivers',button('Save organization'),{name:'Acceptance Learning Institution',type:'INSTITUTION',location:'Chennai'});
     const receiverOrg=await one('SELECT id FROM receiver_organizations WHERE name=$1',['Acceptance Learning Institution']);
-    await script('receiver-account',{...env,IMPACTBRIDGE_RECEIVER_PASSWORD:'ImpactDemo-receiver3-2026!'},['Acceptance Learning Institution','receiver3@impactbridge.local','Demo Coordinator']);
+    await script('receiver-account',{...env,IMPACTBRIDGE_RECEIVER_PASSWORD:demoPassword},['Acceptance Learning Institution','receiver3@groundtruth.local','Demo Coordinator']);
     const newReceiver=await signIn('receiver3','receiver');
     assert.match((await page('/receiver',newReceiver)).html,/no active or completed projects/);
     const seededReceiverOrg=await one('SELECT receiver_id FROM profiles WHERE user_id=$1',[receiver.id]);
@@ -273,7 +282,7 @@ async function run() {
     assert.doesNotMatch(corrected,/Duplicate work log|Travel and preparation|2 h 10 min/);
     assert.match(corrected,/1 h 35 min/);
     assert.equal((await one(`SELECT count(*)::int n FROM audit_events WHERE entity_type='project_delivery_entries' AND entity_id=$1 AND actor_id=$2`,[timeOnly.entry,ops.id])).n,2);
-    const alternateLead=await one('SELECT id FROM "user" WHERE email=$1',['lead2@impactbridge.local']);
+    const alternateLead=await one('SELECT id FROM "user" WHERE email=$1',['lead2@groundtruth.local']);
     await assertSaved(ops,portfolio,recordButton('Assign lead',project.id),{lead:lead.id});
     const assignedProject=await page(portfolio+'&q=Acceptance+Learning+Project',ops);
     assert.equal(assignedProject.status,200);

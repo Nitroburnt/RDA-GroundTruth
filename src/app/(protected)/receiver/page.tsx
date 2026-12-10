@@ -5,7 +5,7 @@ import { BarComparisonCard, DonutChartCard } from '@/components/charts/dashboard
 import CollapsibleShell from '@/components/layout/collapsible-shell';
 import PortalLink from '@/components/layout/portal-link';
 import SignOutButton from '@/components/layout/sign-out-button';
-import ThemeToggle from '@/components/layout/theme-toggle';
+import PortalHeader from '@/components/layout/portal-header';
 import { deliveryDate, deliveryMoney, deliveryTime } from '@/lib/delivery-display';
 import { currentProfile, portal } from '@/lib/session';
 import { pageNumber } from '@/lib/portal-pagination';
@@ -64,7 +64,7 @@ export default async function Page({searchParams}: {searchParams:Promise<{sectio
       {navigation.map(({id,label,Icon})=><PortalLink key={id} href={`/receiver?section=${id}`} aria-current={section===id ? 'page' : undefined}><Icon size={19} aria-hidden="true"/>{label}</PortalLink>)}
     </nav>
     {section!=='profile' && <Refresh/>}
-    <main className="content"><header><ThemeToggle/></header>
+    <main className="content"><PortalHeader/>
       <div className="pageHead"><div><p className="eyebrow">RECEIVER PORTAL</p><h1>{title}</h1>
         {section==='overview' && organization.description && <p className="muted">{organization.description}</p>}
       </div></div>
