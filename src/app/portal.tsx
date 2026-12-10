@@ -119,11 +119,11 @@ export default async function Portal({kind,section='overview',query='',page='1',
  const projectIds=(section==='projects'?visibleProjects:projects).map(project=>project.id);
  const milestones=projectIds.length && ['projects','overview'].includes(section) ? (await pool.query(`SELECT m.*,
    to_char(m.due_on,'YYYY-MM-DD') AS due_date, COALESCE(jsonb_agg(jsonb_build_object(
-     'id',t.id,'title',t.title,'description',t.description,'assignee_id',t.assignee_id,'target_description',t.target_description,
+     'id',t.id,'title',t.title,'description',t.description,'assignee_id',t.assignee_id,'assignee_name',u.name,'target_description',t.target_description,
      'due_date',to_char(t.due_on,'YYYY-MM-DD'),'verified_pct',t.verified_pct,'blocker',t.blocker,
      'pending_hours',extract(epoch from now()-t.pending_since)/3600
    ) ORDER BY t.due_on,t.id) FILTER(WHERE t.id IS NOT NULL),'[]') tasks
-   FROM verified_milestones m LEFT JOIN verified_tasks t ON t.milestone_id=m.id
+   FROM verified_milestones m LEFT JOIN verified_tasks t ON t.milestone_id=m.id LEFT JOIN "user" u ON u.id=t.assignee_id
    WHERE m.project_id=ANY($1::uuid[]) GROUP BY m.id,m.project_id,m.title,m.description,m.due_on,m.weight,m.verified_pct,m.task_count,
       m.start_on,m.sort_order,m.legacy_status,m.source_key,m.created_at,m.updated_at
    ORDER BY m.sort_order,m.created_at,m.id`,[projectIds])).rows : [];
@@ -415,10 +415,10 @@ export default async function Portal({kind,section='overview',query='',page='1',
    {donor&&p.status==='SENT'&&<MutationForm operation="decide" className="inline"><input type="hidden" name="proposal" value={p.id}/><button name="decision" value="ACCEPTED">Accept</button><button className="secondary" name="decision" value="DECLINED">Decline</button></MutationForm>}
  </article>)}</section>)}
  {section==='projects'&&<section className="card"><h2>Portfolio</h2>
-  <form method="get" className="formgrid filterToolbar"><input type="hidden" name="section" value="projects"/><label className="filterSearch">Search by title, site, sector, or status<input name="q" defaultValue={query} maxLength={150}/></label><button>Search projects</button></form>
+  <ListFilters section="projects" query={search} status="" options={[]} label="Search by title, site, sector, or status" placeholder="Type title, site, sector, or status..."/>
   {ops&&<RegisterProjectDialog><InventoryFields/></RegisterProjectDialog>}
   {!visibleProjects.length&&<p className="muted">No projects match your search.</p>}
-  <div className="grid">{visibleProjects.map(p=><article className="item" key={p.id}>
+  <div className="grid projectsGrid">{visibleProjects.map(p=><article className="item" key={p.id}>
    <div className="itemTop"><b>{p.title}</b><span className="badge">{p.status}</span></div>
    <p>{p.vertical} · {p.site}</p><p>{p.scope}</p><p>Planned beneficiaries: {p.target_beneficiaries??'Not specified'}</p>
    <p><span className={'badge health-'+String(p.health.status).toLowerCase()}>{p.health.status}</span> {p.health.reason}</p>
@@ -430,12 +430,14 @@ export default async function Portal({kind,section='overview',query='',page='1',
     <label>Project lead<select name="lead" required defaultValue=""><option value="" disabled>Select lead</option>
     {people.filter(x=>x.role==='TEAM_LEAD').map(x=><option key={x.user_id} value={x.user_id}>{x.name}</option>)}</select></label><button>Assign lead</button>
    </MutationForm>}
-   {ops&&['DRAFT','READY'].includes(p.status)&&<details><summary>Edit project inventory</summary>
-     <MutationForm operation="saveInventory" className="formgrid">
-       <InventoryFields project={p}/>
-       <button>Save inventory project</button>
-     </MutationForm>
-   </details>}
+   {ops&&['DRAFT','READY'].includes(p.status)&&<RegisterProjectDialog
+     triggerLabel="Edit project inventory"
+     dialogTitle="Edit project inventory"
+     submitLabel="Save inventory project"
+     successText="Project inventory updated."
+     triggerClassName="secondary projectEditTrigger"
+     resetOnSuccess={false}
+   ><InventoryFields project={p}/></RegisterProjectDialog>}
    {partnership&&p.owner_name&&<p>Relationship owner: {p.owner_name}</p>}
    {donor&&['ACTIVE','COMPLETED'].includes(p.status)&&<p><a href={'/summary/'+p.id}>Print current progress</a></p>}
    <ProjectPlan project={p.id} milestones={p.milestones} workers={people.filter(x=>x.role==='FIELD_WORKER')} editable={(lead||ops)&&p.status==='ACTIVE'} showTasks={!donor}/>

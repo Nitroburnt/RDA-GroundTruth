@@ -35,7 +35,7 @@ async function main(){
  }
  const db=new Pool({connectionString:process.env.DATABASE_URL});
  const seedAuth=betterAuth({database:db,emailAndPassword:{enabled:true,requireEmailVerification:false}});
- const people=[['manager','Partnership Manager','PARTNERSHIP_MANAGER'],['executive','Executive 1','PARTNERSHIP_EXEC'],['operations','Operations Manager','OPERATIONS_MANAGER'],['lead','Team Lead 1','TEAM_LEAD'],['worker','Field Worker','FIELD_WORKER'],['donor','Donor Representative','DONOR'],['donor2','Second Donor Representative','DONOR'],['donor3','Third Donor Representative','DONOR'],['donor4','Fourth Donor Representative','DONOR'],['lead2','Team Lead 2','TEAM_LEAD'],['worker2','Second Field Worker','FIELD_WORKER'],['executive2','Executive 2','PARTNERSHIP_EXEC'],['receiver','Clinic Representative','RECEIVER'],['receiver2','Learning Centre Representative','RECEIVER']] as const;
+ const people=[['manager','Partnership Manager','PARTNERSHIP_MANAGER'],['executive','Executive 1','PARTNERSHIP_EXEC'],['operations','Operations Manager','OPERATIONS_MANAGER'],['lead','Team Lead 1','TEAM_LEAD'],['worker','Worker 1','FIELD_WORKER'],['donor','Donor Representative','DONOR'],['donor2','Second Donor Representative','DONOR'],['donor3','Third Donor Representative','DONOR'],['donor4','Fourth Donor Representative','DONOR'],['lead2','Team Lead 2','TEAM_LEAD'],['worker2','Worker 2','FIELD_WORKER'],['executive2','Executive 2','PARTNERSHIP_EXEC'],['receiver','Clinic Representative','RECEIVER'],['receiver2','Learning Centre Representative','RECEIVER']] as const;
  const receiverOrganizations = {
    receiver:{id:'00000000-0000-4000-8000-000000000009',name:'Demo Community Clinic',location:'Pune'},
    receiver2:{id:'00000000-0000-4000-8000-00000000000a',name:'Demo Learning Centre',location:'Hyderabad'},
@@ -43,6 +43,7 @@ async function main(){
  const legacyDisplayNames:Partial<Record<string,string>>={
    executive:'Partnership Executive',executive2:'Second Partnership Executive',
    lead:'Team Lead',lead2:'Second Team Lead',
+   worker:'Field Worker',worker2:'Second Field Worker',
  };
  const ids:Record<string,string>={};
  try{

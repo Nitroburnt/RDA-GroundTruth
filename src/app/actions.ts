@@ -254,7 +254,7 @@ async function createTask(form: FormData) {
     input(form,'description',notes),field(form,'worker'), input(form,'due',day),input(form,'target',notes)];
   await change(me, task
     ? `WITH allowed AS (${allowed}) UPDATE tasks SET title=$4,description=$5,assignee_id=$6,due_on=$7,target_description=$8,updated_at=now()
-       WHERE id=$9 AND milestone_id IN (SELECT id FROM allowed)`
+       WHERE id=$9 AND assignee_id IS NULL AND milestone_id IN (SELECT id FROM allowed)`
     : `WITH allowed AS (${allowed}) INSERT INTO tasks(milestone_id,title,description,assignee_id,due_on,target_description)
        SELECT id,$4,$5,$6,$7,$8 FROM allowed`, [...values,...(task ? [id.parse(task)] : [])], 'The milestone, task, or worker is unavailable.');
 }

@@ -85,6 +85,7 @@
 
 ### Project registration dialog verification
 
+- Added 12 px of spacing above the registration button. Verified the scoped CSS rule and ran the Git whitespace check.
 - The production build, ESLint, and the HTTP acceptance suite passed. The suite registered a synthetic project through the form and carried it through the funding workflow. In the browser, the button opened a modal containing all nine fields and focused the project title. Escape and Cancel dismissed the modal and restored focus to the button.
 
 ### Evidence camera verification

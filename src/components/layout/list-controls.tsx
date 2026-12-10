@@ -10,12 +10,16 @@ export function ListFilters({
   status,
   options,
   statusLabels,
+  label = 'Search',
+  placeholder = 'Type to search...',
 }: {
   section: string;
   query: string;
   status: string;
   options: string[];
   statusLabels?: Record<string, string>;
+  label?: string;
+  placeholder?: string;
 }) {
   const router = useRouter();
   const [prevSection, setPrevSection] = useState(section);
@@ -76,12 +80,12 @@ export function ListFilters({
     >
       <input type="hidden" name="section" value={section} />
       <label className="filterSearch">
-        Search
+        {label}
         <input
           name="q"
           value={text}
           onChange={event => onQueryChange(event.target.value)}
-          placeholder="Type to search..."
+          placeholder={placeholder}
           maxLength={150}
         />
       </label>

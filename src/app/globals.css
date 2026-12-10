@@ -385,7 +385,10 @@ html[data-theme="dark"]{color-scheme:dark;--page:#0f172a;--surface:#1e293b;--sur
 .photoPicker .filePreview span{flex:1;font-size:13px}
 .photoPicker .filePreview button{width:auto;min-height:38px;margin:0;padding-inline:10px;flex:none}
 
-.workspace .projectRegistrationTrigger{width:auto;margin:0 0 12px}
+.workspace .projectRegistrationTrigger{width:auto;margin:12px 0}
+.workspace .projectEditTrigger{width:auto;margin:8px 0 0}
+@media(min-width:1025px){.grid.projectsGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:701px) and (max-width:1024px){.grid.projectsGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .projectRegistrationDialog{width:min(40rem,calc(100% - 2rem));max-block-size:calc(100dvh - 2rem);padding:clamp(16px,4vw,28px);overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--ink)}
 .projectRegistrationDialog::backdrop{background:rgb(15 23 42 / 55%)}
 .projectRegistrationDialog h2{margin:0 0 16px}
