@@ -124,6 +124,12 @@ html[data-theme="dark"]{color-scheme:dark;--page:#0f172a;--surface:#1e293b;--sur
 }
 .fundingOfferForm .fundingLocationHelp { margin: 0; font-size: 0.875rem; }
 .workspace .fundingOfferForm { align-items: start; }
+.fundingOfferHeader { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-block-end: 12px; }
+.fundingOfferHeader .eyebrow { margin: 0; }
+.fundingOfferHeader h2 { margin: 6px 0 0; }
+.workspace .fundingOfferHeader .fundingOfferTrigger { margin: 0 0 0 auto; }
+.fundingOfferHeader > .success { flex-basis: 100%; margin: 0; }
+.workspace .listFilters .offerFilter { flex: 1 1 10rem; }
 .fundingSectorInput { min-inline-size: 0; }
 .workspace .fundingSectorInput > label { margin: 0; }
 .workspace .fundingSectorInput > label + label { margin-top: 10px; }
@@ -389,14 +395,45 @@ html[data-theme="dark"]{color-scheme:dark;--page:#0f172a;--surface:#1e293b;--sur
 .workspace .projectEditTrigger{width:auto;margin:8px 0 0}
 @media(min-width:1025px){.grid.projectsGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:701px) and (max-width:1024px){.grid.projectsGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.projectRegistrationDialog{width:min(40rem,calc(100% - 2rem));max-block-size:calc(100dvh - 2rem);padding:clamp(16px,4vw,28px);overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--ink)}
-.projectRegistrationDialog::backdrop{background:rgb(15 23 42 / 55%)}
-.projectRegistrationDialog h2{margin:0 0 16px}
-.mutationForm .projectRegistrationFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.workspace .projectRegistrationFields label{margin:0}
-.projectRegistrationFields label:has([name="title"]),
-.projectRegistrationFields label:has([name="scope"]),
-.projectRegistrationActions{grid-column:1 / -1}
-.projectRegistrationActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
-.workspace .projectRegistrationActions button{width:auto;margin:0}
-@media(max-width:540px){.mutationForm .projectRegistrationFields{grid-template-columns:minmax(0,1fr)}}
+.recordFormDialog{width:min(40rem,calc(100% - 2rem));max-block-size:calc(100dvh - 2rem);padding:clamp(16px,4vw,28px);overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--ink)}
+.recordFormDialog::backdrop{background:rgb(15 23 42 / 55%)}
+.recordFormDialog h2{margin:0 0 16px}
+.mutationForm .recordFormFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.workspace .recordFormFields label{margin:0}
+.recordFormFields label:has([name="title"]),
+.recordFormFields label:has([name="scope"]),
+.recordFormActions{grid-column:1 / -1}
+.recordFormActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.workspace .recordFormActions button{width:auto;margin:0}
+@media(max-width:540px){.mutationForm .recordFormFields{grid-template-columns:minmax(0,1fr)}}
+.donorTableScroll{overflow-x:auto;margin-top:12px;border:1px solid var(--border);border-radius:10px}
+.donorTableScroll:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.donorAccountsTable{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.donorAccountsTable thead{background:var(--surface-alt)}
+.donorAccountsTable th,.donorAccountsTable td{padding:12px 14px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.donorAccountsTable tbody tr:last-child>*{border-bottom:0}
+.workspace .donorEditButton{margin:0;white-space:nowrap}
+
+.portalSidebar :is(.sidebarNavigation>a,.profileLink){transition:background-color 180ms ease,color 180ms ease,box-shadow 220ms ease}
+@media(hover:hover){
+  .portalSidebar :is(.sidebarNavigation>a,.profileLink):hover{
+    background-color:var(--sidebar-active);
+    color:white;
+    box-shadow:inset 0 0 0 1px rgb(147 197 253 / 38%),inset 0 0 16px rgb(147 197 253 / 18%);
+  }
+}
+@media(prefers-reduced-motion:reduce){.portalSidebar :is(.sidebarNavigation>a,.profileLink){transition:none}}
+
+.workspace button.expandableCardToggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:0;padding:0;text-align:left;background:transparent;color:var(--ink)}
+.workspace button.expandableCardToggle:hover{background:transparent;color:var(--primary)}
+.expandableCardToggle>svg{flex:none;transition:transform 180ms ease}
+.expandableCardToggle[aria-expanded="true"]>svg{transform:rotate(180deg)}
+.expandableCardDetails{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows 240ms ease,opacity 180ms ease}
+.expandableCardToggle[aria-expanded="true"]+.expandableCardDetails{grid-template-rows:1fr;opacity:1}
+.expandableCardDetailsClip{min-height:0;overflow:hidden}
+.expandableCardDetailsBody{border-top:1px solid var(--border);margin-top:10px;padding:2px 3px 4px}
+@media(prefers-reduced-motion:reduce){.expandableCardToggle>svg,.expandableCardDetails{transition:none}}
+.executiveAssignmentSummary{display:block;margin-top:4px;color:var(--muted);font-size:13px;font-weight:400}
+.executiveAssignments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:16px 24px;padding-top:12px}
+.executiveAssignments ul{margin:0;padding-inline-start:20px;color:var(--muted);font-size:13px;line-height:1.6}
+.executiveAssignments li+li{margin-top:4px}

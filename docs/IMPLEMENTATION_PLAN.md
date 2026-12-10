@@ -1,5 +1,22 @@
 # Implementation and verification checklist
 
+- Added expandable Partnerships Team cards with assigned donors and projects, open offers, and open reports. Authenticated HTTP checks verified the executive-specific contents and the shared report card markup. ESLint and TypeScript passed.
+
+- Changed manager report cards to click-to-expand with animated height and opacity. Local HTTP confirmed the collapsed markup and report actions. ESLint and TypeScript passed. Animation timing was not checked in the browser.
+
+- Added expandable report cards for the Partnerships Manager. ESLint and TypeScript passed. Authenticated HTTP checks verified collapsed manager cards and existing report actions, plus the executive and donor layouts. Hover and touch interaction were not checked in the browser.
+
+- Added an inset hover glow to sidebar links and checked the scoped CSS and Git whitespace. The transition is disabled when reduced motion is preferred.
+
+### Funding offer filters and commitment dialog
+
+- TypeScript and local HTTP checks passed for the donor-specific filters. Donors retain sector filtering, and stale executive or donor URL parameters are ignored. Partnerships retains all three filters.
+- TypeScript and ESLint passed. Authenticated local HTTP checks verified that the three filters combine, an unmatched filter returns an empty list, and Create commitment contains the existing offer form in a dialog. Browser interaction was not checked.
+
+### Donor accounts table and dialogs
+
+- Browser verification covered the donor table, the blank add dialog, and the prefilled edit dialog. Local HTTP checks verified the manager controls and the executive read-only view. The production build, ESLint, and HTTP acceptance suite passed, including donor creation and ownership updates.
+
 - [x] Provision local PostgreSQL and a dedicated non-superuser role. Apply the Better Auth and application migrations.
 - [x] Seed the requested synthetic records across all five verticals, with active, ready, draft, and completed projects.
 - [x] Implement donor accounts, request ownership, eligible matching, proposal decisions and transactional allocation, and assessed project creation.

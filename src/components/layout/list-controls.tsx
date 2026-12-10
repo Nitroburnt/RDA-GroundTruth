@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PORTAL_PAGE_SIZE } from '@/lib/portal-pagination';
 
+type ListFilter = {name:string;label:string;allLabel:string;value:string;options:{value:string;label:string}[]};
+
 export function ListFilters({
   section,
   query,
   status,
   options,
   statusLabels,
+  filters = [],
   label = 'Search',
   placeholder = 'Type to search...',
 }: {
@@ -18,6 +21,7 @@ export function ListFilters({
   status: string;
   options: string[];
   statusLabels?: Record<string, string>;
+  filters?: ListFilter[];
   label?: string;
   placeholder?: string;
 }) {
@@ -25,12 +29,14 @@ export function ListFilters({
   const [prevSection, setPrevSection] = useState(section);
   const [text, setText] = useState(query);
   const [selectedStatus, setSelectedStatus] = useState(status);
+  const [selectedFilters, setSelectedFilters] = useState(() => Object.fromEntries(filters.map(filter=>[filter.name,filter.value])));
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   if (prevSection !== section) {
     setPrevSection(section);
     setText(query);
     setSelectedStatus(status);
+    setSelectedFilters(Object.fromEntries(filters.map(filter=>[filter.name,filter.value])));
   }
 
   useEffect(() => {
@@ -39,11 +45,12 @@ export function ListFilters({
     };
   }, []);
 
-  const navigate = (nextQuery: string, nextStatus: string) => {
+  const navigate = (nextQuery: string, nextStatus: string, nextFilters = selectedFilters) => {
     const params = new URLSearchParams({ section });
     const trimmed = nextQuery.trim();
     if (trimmed) params.set('q', trimmed);
     if (nextStatus) params.set('status', nextStatus);
+    for(const [name,value] of Object.entries(nextFilters))if(value)params.set(name,value);
     router.replace('?' + params.toString(), { scroll: false });
   };
 
@@ -65,6 +72,7 @@ export function ListFilters({
     if (timerRef.current) clearTimeout(timerRef.current);
     setText('');
     setSelectedStatus('');
+    setSelectedFilters({});
     router.replace('?' + new URLSearchParams({ section }).toString(), { scroll: false });
   };
 
@@ -102,7 +110,19 @@ export function ListFilters({
           </select>
         </label>
       )}
-      {(text || selectedStatus) && (
+      {filters.map(filter=><label className="offerFilter" key={filter.name}>
+        {filter.label}
+        <select name={filter.name} value={selectedFilters[filter.name]??''} onChange={event=>{
+          if(timerRef.current)clearTimeout(timerRef.current);
+          const next={...selectedFilters,[filter.name]:event.target.value};
+          setSelectedFilters(next);
+          navigate(text,selectedStatus,next);
+        }}>
+          <option value="">{filter.allLabel}</option>
+          {filter.options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>)}
+      {(text || selectedStatus || Object.values(selectedFilters).some(Boolean)) && (
         <div className="inline">
           <button type="button" className="secondary" onClick={onClear}>
             Clear filters
@@ -119,15 +139,17 @@ export function ListPager({
   status,
   page,
   count,
+  filters = {},
 }: {
   section: string;
   query: string;
   status: string;
   page: number;
   count: number;
+  filters?: Record<string,string>;
 }) {
   const last = Math.max(1, Math.ceil(count / PORTAL_PAGE_SIZE));
-  const href = (target: number) => '?' + new URLSearchParams({ section, q: query, status, page: String(target) });
+  const href = (target: number) => '?' + new URLSearchParams({ ...filters, section, q: query, status, page: String(target) });
   if (last <= 1 && page === 1) return null;
   return (
     <nav className="paging" aria-label="List pages">

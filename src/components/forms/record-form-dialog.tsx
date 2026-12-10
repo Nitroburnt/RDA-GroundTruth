@@ -1,28 +1,33 @@
 'use client';
 
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type ReactNode } from 'react';
 import MutationForm from './mutation-form';
 
-export default function RegisterProjectDialog({
+export default function RecordFormDialog({
   children,
+  operation = 'saveInventory',
   triggerLabel = 'Register a project',
   dialogTitle = 'Register a project',
   submitLabel = 'Register project',
   successText = 'Project registered.',
   triggerClassName = 'projectRegistrationTrigger',
+  formClassName,
   resetOnSuccess = true,
 }: {
   children: ReactNode;
+  operation?: string;
   triggerLabel?: string;
   dialogTitle?: string;
   submitLabel?: string;
   successText?: string;
   triggerClassName?: string;
+  formClassName?: string;
   resetOnSuccess?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [saved, setSaved] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
 
   return (
     <>
@@ -42,19 +47,20 @@ export default function RegisterProjectDialog({
           {successText}
         </p>
       )}
-      <dialog ref={dialog} className="projectRegistrationDialog" aria-labelledby={titleId}>
+      <dialog ref={dialog} className="recordFormDialog" aria-labelledby={titleId}>
         <h2 id={titleId}>{dialogTitle}</h2>
         <MutationForm
-          operation="saveInventory"
-          className="projectRegistrationFields"
+          operation={operation}
+          className={formClassName ? 'recordFormFields '+formClassName : 'recordFormFields'}
           resetOnSuccess={resetOnSuccess}
           onSuccess={() => {
             dialog.current?.close();
             setSaved(true);
+            if(resetOnSuccess)setFormVersion(version=>version+1);
           }}
         >
-          {children}
-          <div className="projectRegistrationActions">
+          <Fragment key={formVersion}>{children}</Fragment>
+          <div className="recordFormActions">
             <button type="button" className="secondary" onClick={() => dialog.current?.close()}>
               Cancel
             </button>

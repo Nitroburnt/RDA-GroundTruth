@@ -9,7 +9,8 @@ import SignOutButton from '@/components/layout/sign-out-button';
 import PortfolioHealth from '@/components/charts/portfolio-health';
 import { BarComparisonCard, chartPalette, DonutChartCard } from '@/components/charts/dashboard-charts';
 import MutationForm from '@/components/forms/mutation-form';
-import RegisterProjectDialog from '@/components/forms/register-project-dialog';
+import RecordFormDialog from '@/components/forms/record-form-dialog';
+import ExpandableCard from '@/components/layout/expandable-card';
 import CloseOffer from '@/components/forms/close-offer';
 import ProjectPlan from '@/components/forms/project-plan';
 import { ProjectDelivery, ReceiverOrganizations } from '@/components/forms/receiver-management';
@@ -28,7 +29,7 @@ const date=(x:unknown)=>x?new Date(String(x)).toLocaleDateString('en-IN',{day:'n
 type OfferAssessment = {
   id:string; status:string; cost_inr:string|null; cost_reason:string|null; cost_allocated_at:string|null;
 };
-export default async function Portal({kind,section='overview',query='',page='1',match,status=''}:{kind:'partnerships'|'operations'|'donor';section?:string;query?:string;page?:string;match?:string;status?:string}) {
+export default async function Portal({kind,section='overview',query='',page='1',match,status='',offerFilters={}}:{kind:'partnerships'|'operations'|'donor';section?:string;query?:string;page?:string;match?:string;status?:string;offerFilters?:{sector?:string;executive?:string;donor?:string}}) {
  const me=await currentProfile();if(portal(me.role)!==`/${kind}`)redirect(portal(me.role));
  const isManager=me.role==='PARTNERSHIP_MANAGER', exec=me.role==='PARTNERSHIP_EXEC', donor=me.role==='DONOR', ops=me.role==='OPERATIONS_MANAGER',lead=me.role==='TEAM_LEAD',worker=me.role==='FIELD_WORKER';
  const partnership=isManager||exec;
@@ -37,6 +38,9 @@ export default async function Portal({kind,section='overview',query='',page='1',
  const requestScope=`(($1='DONOR' AND r.donor_id=$2) OR $1='PARTNERSHIP_MANAGER' OR ($1='PARTNERSHIP_EXEC' AND d.account_owner_id=$3))`;
  const reportScope=`(($1='DONOR' AND p.donor_id=$2 AND r.status='PUBLISHED') OR $1='PARTNERSHIP_MANAGER' OR ($1='PARTNERSHIP_EXEC' AND d.account_owner_id=$3))`;
  const access=[me.role,me.donor_id,me.user_id];
+ const preferredSector=String(offerFilters.sector??'').trim().slice(0,150);
+ const relationshipExecutive=partnership?String(offerFilters.executive??'').slice(0,150):'';
+ const fundingDonor=partnership?String(offerFilters.donor??'').slice(0,36):'';
  const proposalScope=`FROM proposals pr JOIN funding_requests r ON r.id=pr.request_id JOIN donors d ON d.id=r.donor_id WHERE ${requestScope}`;
  const statusOptions:Record<string,string[]>={
    requests:['OPEN','CLOSED'],proposals:['SENT','ACCEPTED','DECLINED','WITHDRAWN'],reports:donor?['PUBLISHED']:['DUE','DRAFT','PUBLISHED','NOT_APPLICABLE'],
@@ -55,7 +59,9 @@ export default async function Portal({kind,section='overview',query='',page='1',
        FROM assessments a WHERE a.request_id=r.id),'[]'::jsonb) AS assessment_costs,
      concat_ws(' ',d.name,r.preferred_vertical,r.preferred_location,r.preferred_place_label,r.notes) search_text,r.status list_status
      FROM funding_requests r JOIN donors d ON d.id=r.donor_id
-     JOIN "user" owner ON owner.id=d.account_owner_id WHERE ${requestScope}`,access,'created_at DESC,id DESC',donor||partnership),
+     JOIN "user" owner ON owner.id=d.account_owner_id WHERE ${requestScope}
+     AND ($4='' OR r.preferred_vertical=$4) AND ($5='' OR d.account_owner_id=$5) AND ($6='' OR d.id::text=$6)`,
+     [...access,preferredSector,relationshipExecutive,fundingDonor],'created_at DESC,id DESC',donor||partnership),
    list('proposals',`SELECT pr.id,pr.amount_inr,pr.status,pr.scope_snapshot,pr.created_at,pr.decision_at,d.name AS donor,
      concat_ws(' ',d.name,pr.scope_snapshot->>'title',pr.scope_snapshot->>'site') search_text,pr.status list_status ${proposalScope}`,
      access,'created_at DESC,id DESC',donor||partnership),
@@ -80,7 +86,7 @@ export default async function Portal({kind,section='overview',query='',page='1',
      concat_ws(' ',p.title,r.period_label) search_text,r.status list_status FROM reports r JOIN projects p ON p.id=r.project_id
      LEFT JOIN donors d ON d.id=p.donor_id
      WHERE ${reportScope}`,access,'created_at DESC,id DESC',donor||partnership),
-   list<Parameters<typeof DonorForm>[0]['donor'] & import('pg').QueryResultRow>('donors',`SELECT d.id,d.name,d.contact_name,d.contact_email,d.account_owner_id,owner.name AS owner_name,
+   list<NonNullable<Parameters<typeof DonorFields>[0]['donor']>>('donors',`SELECT d.id,d.name,d.contact_name,d.contact_email,d.account_owner_id,owner.name AS owner_name,
      concat_ws(' ',d.name,d.contact_name,d.contact_email,owner.name) search_text,'' list_status
      FROM donors d JOIN "user" owner ON owner.id=d.account_owner_id
      WHERE $1='PARTNERSHIP_MANAGER' OR d.account_owner_id=$2`,[me.role,me.user_id],'name,id',partnership)
@@ -145,8 +151,21 @@ export default async function Portal({kind,section='overview',query='',page='1',
  const people=ops||lead?(await pool.query(`SELECT pr.user_id,pr.role,u.name FROM profiles pr JOIN "user" u ON u.id=pr.user_id WHERE pr.role IN ('TEAM_LEAD','FIELD_WORKER') AND pr.active AND ($1='OPERATIONS_MANAGER' OR (pr.role='FIELD_WORKER' AND pr.supervisor_id=$2)) ORDER BY u.name`,[me.role,me.user_id])).rows:[];
  const executives=isManager&&section==='donors'?(await pool.query(`
    SELECT p.user_id,u.name FROM profiles p JOIN "user" u ON u.id=p.user_id WHERE p.role='PARTNERSHIP_EXEC' AND p.active ORDER BY u.name`)).rows:[];
- const donorOptions=section==='requests'&&partnership?(await pool.query(`
-   SELECT id,name FROM donors WHERE $1='PARTNERSHIP_MANAGER' OR account_owner_id=$2 ORDER BY name,id`,[me.role,me.user_id])).rows:[];
+ const donorOptions=section==='requests'&&(donor||partnership)?(await pool.query<{
+   id:string;name:string;account_owner_id:string;owner_name:string;sectors:string[];
+ }>(`SELECT d.id,d.name,d.account_owner_id,owner.name AS owner_name,
+       ARRAY(SELECT DISTINCT r.preferred_vertical FROM funding_requests r WHERE r.donor_id=d.id AND r.preferred_vertical IS NOT NULL) AS sectors
+     FROM donors d JOIN "user" owner ON owner.id=d.account_owner_id
+     WHERE ($1='DONOR' AND d.id=$2) OR $1='PARTNERSHIP_MANAGER' OR ($1='PARTNERSHIP_EXEC' AND d.account_owner_id=$3)
+     ORDER BY d.name,d.id`,access)).rows:[];
+ const offerFilterFields=[
+   {name:'sector',label:'Preferred sector',allLabel:'All sectors',value:preferredSector,
+    options:[...new Set(donorOptions.flatMap(option=>option.sectors))].sort((a,b)=>a.localeCompare(b)).map(value=>({value,label:value}))},
+   ...(partnership?[{name:'executive',label:'Relationship executive',allLabel:'All executives',value:relationshipExecutive,
+    options:[...new Map(donorOptions.map(option=>[option.account_owner_id,option.owner_name]))].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label))},
+   {name:'donor',label:'Donor',allLabel:'All donors',value:fundingDonor,
+    options:donorOptions.map(option=>({value:option.id,label:option.name}))}]:[]),
+ ];
  const donors=donorResults.items;
  const overviewFunding=section==='overview'&&(donor||partnership)?(await pool.query(`
    SELECT (SELECT count(*) FROM funding_requests r JOIN donors d ON d.id=r.donor_id WHERE ${requestScope}) AS requests, COALESCE((SELECT sum(r.budget_inr) FROM funding_requests r JOIN donors d ON d.id=r.donor_id WHERE ${requestScope}),0) AS offered_inr, COALESCE((SELECT sum(pr.amount_inr) ${proposalScope} AND pr.status='ACCEPTED'),0) AS allocated_inr, (SELECT count(*) ${proposalScope} AND pr.status='ACCEPTED') AS accepted_proposals, (SELECT count(*) ${proposalScope} AND pr.status='DECLINED') AS declined_proposals,
@@ -206,12 +225,23 @@ export default async function Portal({kind,section='overview',query='',page='1',
    LEFT JOIN projects p ON p.lead_id=pr.user_id AND p.status='ACTIVE' WHERE pr.active AND
    (($1='OPERATIONS_MANAGER' AND pr.role IN ('TEAM_LEAD','FIELD_WORKER')) OR ($1='TEAM_LEAD' AND pr.supervisor_id=$2))
    GROUP BY pr.user_id,u.name ORDER BY u.name`,[me.role,me.user_id])).rows:[];
- const team=section==='team'?(await pool.query(`SELECT pr.user_id,u.name,
-    (SELECT count(*) FROM donors WHERE account_owner_id=pr.user_id) accounts,
-    (SELECT count(*) FROM funding_requests r JOIN donors d ON d.id=r.donor_id WHERE d.account_owner_id=pr.user_id AND r.status='OPEN') requests,
-    (SELECT count(*) FROM projects p JOIN donors d ON d.id=p.donor_id WHERE d.account_owner_id=pr.user_id AND p.status='ACTIVE') projects,
-    (SELECT count(*) FROM reports r JOIN projects p ON p.id=r.project_id JOIN donors d ON d.id=p.donor_id
-       WHERE d.account_owner_id=pr.user_id AND r.status IN ('DUE','DRAFT')) reports
+ const team=isManager&&section==='team'?(await pool.query<{
+   user_id:string;name:string;accounts:string[];
+   projects:{title:string;site:string;status:string;donor:string}[];
+   requests:{donor:string;sector:string|null;budget:string}[];
+   reports:{title:string;period:string;status:string}[];
+ }>(`SELECT pr.user_id,u.name,
+    ARRAY(SELECT d.name FROM donors d WHERE d.account_owner_id=pr.user_id ORDER BY d.name,d.id) accounts,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('donor',d.name,'sector',r.preferred_vertical,'budget',r.budget_inr::text)
+       ORDER BY d.name,r.created_at DESC,r.id)
+       FROM funding_requests r JOIN donors d ON d.id=r.donor_id
+       WHERE d.account_owner_id=pr.user_id AND r.status='OPEN'),'[]') requests,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('title',p.title,'site',p.site,'status',p.status,'donor',d.name) ORDER BY p.title,p.id)
+       FROM projects p LEFT JOIN assessments a ON a.id=p.assessment_id LEFT JOIN funding_requests source ON source.id=a.request_id
+       JOIN donors d ON d.id=COALESCE(p.donor_id,source.donor_id) WHERE d.account_owner_id=pr.user_id),'[]') projects,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('title',p.title,'period',r.period_label,'status',r.status) ORDER BY r.due_on,r.id)
+       FROM reports r JOIN projects p ON p.id=r.project_id JOIN donors d ON d.id=p.donor_id
+       WHERE d.account_owner_id=pr.user_id AND r.status IN ('DUE','DRAFT')),'[]') reports
     FROM profiles pr JOIN "user" u ON u.id=pr.user_id WHERE pr.role='PARTNERSHIP_EXEC' AND pr.active ORDER BY u.name`)).rows:[];
  const identity=section==='profile'?(await pool.query('SELECT name,email FROM "user" WHERE id=$1',[me.user_id])).rows[0]:null;
  const activeLabel=activeSection.label;
@@ -345,9 +375,21 @@ export default async function Portal({kind,section='overview',query='',page='1',
     />
   </div>}
 </>}
- {Object.hasOwn(countBySection,section)&&<ListFilters section={section} query={search} status={appliedStatus} options={statusOptions[section]} statusLabels={section==='proposals'?proposalStatusLabels:undefined}/>}
+ {section!=='requests'&&Object.hasOwn(countBySection,section)&&<ListFilters section={section} query={search} status={appliedStatus} options={statusOptions[section]} statusLabels={section==='proposals'?proposalStatusLabels:undefined}/>}
  {section==='requests'&&(<section id="requests" className="card">
-   <div className="sectionHead"><div><p className="eyebrow">BUDGET FIRST</p><h2>Funding offers</h2></div></div>
+   <div className="fundingOfferHeader">
+     <div><p className="eyebrow">BUDGET FIRST</p><h2>Funding offers</h2></div>
+     <RecordFormDialog operation="createRequest" triggerLabel="Create commitment" dialogTitle="Create commitment"
+       submitLabel="Record offer" successText="Funding offer recorded." triggerClassName="fundingOfferTrigger" formClassName="fundingOfferForm">
+       {!donor&&<label>Donor<select name="donor" required defaultValue=""><option value="" disabled>Select donor</option>
+         {donorOptions.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
+       <label>Indicative budget (INR)<input name="budget" type="number" min="0.01" step="0.01" required/></label>
+       <FundingSectorInput/><FundingLocationInput/>
+       <p className="muted fundingLocationHelp" id="funding-location-help">If there is no matching project, Partnerships can request a needs assessment.</p>
+       <label className="offerNotes">Offer notes<textarea name="notes" rows={6} maxLength={2000}/></label>
+     </RecordFormDialog>
+   </div>
+   <ListFilters section={section} query={search} status={appliedStatus} options={statusOptions.requests} filters={offerFilterFields}/>
    {!requests.length&&<p className="muted">No offers match these filters.</p>}
    <div className="grid">{requests.map(r=>{
      const assessmentCosts=r.assessment_costs as OfferAssessment[];
@@ -383,9 +425,6 @@ export default async function Portal({kind,section='overview',query='',page='1',
        hasUnallocatedCost={assessmentCosts.some(a=>!a.cost_allocated_at)}/>}
    </article>})}</div>
  </section>)}
- {section==='requests'&&((donor||isManager||exec)&&<section className="card"><p className="eyebrow">NEW COMMITMENT</p><h2>Record a funding offer</h2><MutationForm operation="createRequest" className="formgrid fundingOfferForm">{!donor&&<label>Donor<select name="donor" required defaultValue=""><option value="" disabled>Select donor</option>{donorOptions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}<label>Indicative budget (INR)<input name="budget" type="number" min="0.01" step="0.01" required/></label><FundingSectorInput/><FundingLocationInput/>
- <p className="muted fundingLocationHelp" id="funding-location-help">If there is no matching project, Partnerships can request a needs assessment.</p>
- <label className="offerNotes">Offer notes<textarea name="notes" rows={6} maxLength={2000}/></label><button>Record offer</button></MutationForm></section>)}
  {section==='matching'&&((isManager||exec)&&<Matching requests={requests} candidates={candidates} selected={match}/>)}
  {section==='matching'&&((isManager||exec)&&<section className="card"><h2>Request a need assessment</h2><MutationForm operation="requestAssessment" className="formgrid filterToolbar"><label>Funding offer<select name="request" required defaultValue=""><option value="" disabled>Select offer</option>{requests.map(r=><option key={r.id} value={r.id}>{r.donor} · {r.preferred_vertical}</option>)}</select></label><label>Assessment brief<input name="needs" maxLength={2000}/></label><button disabled={!requests.length}>Request assessment</button></MutationForm></section>)}
  {section==='assessments'&&((ops||lead)&&<section className="card"><p className="eyebrow">OPERATIONS</p><h2>Assessment queue</h2>{assessments.length===0?<p className="muted">No assessments in your queue.</p>:assessments.map(a=><article className="item" key={a.id}><b>{a.donor}</b> <span className="badge">{a.status}</span>
@@ -416,7 +455,7 @@ export default async function Portal({kind,section='overview',query='',page='1',
  </article>)}</section>)}
  {section==='projects'&&<section className="card"><h2>Portfolio</h2>
   <ListFilters section="projects" query={search} status="" options={[]} label="Search by title, site, sector, or status" placeholder="Type title, site, sector, or status..."/>
-  {ops&&<RegisterProjectDialog><InventoryFields/></RegisterProjectDialog>}
+  {ops&&<RecordFormDialog><InventoryFields/></RecordFormDialog>}
   {!visibleProjects.length&&<p className="muted">No projects match your search.</p>}
   <div className="grid projectsGrid">{visibleProjects.map(p=><article className="item" key={p.id}>
    <div className="itemTop"><b>{p.title}</b><span className="badge">{p.status}</span></div>
@@ -430,14 +469,14 @@ export default async function Portal({kind,section='overview',query='',page='1',
     <label>Project lead<select name="lead" required defaultValue=""><option value="" disabled>Select lead</option>
     {people.filter(x=>x.role==='TEAM_LEAD').map(x=><option key={x.user_id} value={x.user_id}>{x.name}</option>)}</select></label><button>Assign lead</button>
    </MutationForm>}
-   {ops&&['DRAFT','READY'].includes(p.status)&&<RegisterProjectDialog
+   {ops&&['DRAFT','READY'].includes(p.status)&&<RecordFormDialog
      triggerLabel="Edit project inventory"
      dialogTitle="Edit project inventory"
      submitLabel="Save inventory project"
      successText="Project inventory updated."
      triggerClassName="secondary projectEditTrigger"
      resetOnSuccess={false}
-   ><InventoryFields project={p}/></RegisterProjectDialog>}
+   ><InventoryFields project={p}/></RecordFormDialog>}
    {partnership&&p.owner_name&&<p>Relationship owner: {p.owner_name}</p>}
    {donor&&['ACTIVE','COMPLETED'].includes(p.status)&&<p><a href={'/summary/'+p.id}>Print current progress</a></p>}
    <ProjectPlan project={p.id} milestones={p.milestones} workers={people.filter(x=>x.role==='FIELD_WORKER')} editable={(lead||ops)&&p.status==='ACTIVE'} showTasks={!donor}/>
@@ -452,19 +491,75 @@ export default async function Portal({kind,section='overview',query='',page='1',
  {section==='receivers'&&ops&&<ReceiverOrganizations/>}
  {section==='delivery'&&ops&&<ProjectDelivery id={match} page={currentPage} businessDate={businessDate}/>}
  {section==='reports'&&((isManager||exec)&&<section className="card"><p className="eyebrow">REPORTING</p><h2>Create report draft</h2><MutationForm operation="createReport" className="formgrid"><label>Active project<select name="project" required defaultValue=""><option value="" disabled>Select project</option>{projects.filter(p=>p.status==='ACTIVE'||p.status==='COMPLETED').map(p=><option value={p.id} key={p.id}>{p.title}</option>)}</select></label><label>Report type<select name="kind"><option>Monthly</option><option>Quarterly</option><option>Annual</option></select></label><label>Period start<input name="start" type="date" required/></label><label>Period end<input name="end" type="date" required/></label><label>Due date<input name="due" type="date"/></label><div className="inline"><button name="mode" value="DRAFT">Create draft</button><button name="mode" value="DUE" className="secondary">Schedule report</button></div></MutationForm></section>)}
- {section==='reports'&&((donor||isManager||exec)&&<section className="card"><p className="eyebrow">REPORT LIBRARY</p><h2>Reports</h2>{reports.length===0?<p className="muted">No reports available.</p>:reports.map(r=><article className="item" key={r.id}><b>{r.title} · {r.period_label}</b> <span className="badge">{r.status}</span>{r.due_date&&<p>Due {r.due_date}{['DUE','DRAFT'].includes(r.status)&&r.due_date<businessDate?' · Overdue':''}</p>}
-  {r.status==='PUBLISHED'&&<p><a className="reportLink" href={'/reports/'+r.id}>View printable report</a></p>}
-  {r.status==='DRAFT'&&<p><a href={'/reports/'+r.id}>Preview draft</a></p>}
-  {r.status==='DUE'&&<MutationForm operation="draftReport"><input type="hidden" name="report" value={r.id}/><button>Prepare draft</button></MutationForm>}{isManager&&r.status==='DRAFT'&&<MutationForm operation="publishReport"><input type="hidden" name="report" value={r.id}/><label>Delay explanation for the donor<textarea name="explanation" maxLength={2000}/></label><button>Publish report</button></MutationForm>}</article>)}</section>)}
+ {section==='reports'&&(donor||partnership)&&<section className="card">
+   <p className="eyebrow">REPORT LIBRARY</p><h2>Reports</h2>
+   {reports.length===0?<p className="muted">No reports available.</p>:reports.map(r=>{
+     const heading=<><b>{r.title} · {r.period_label}</b> <span className="badge">{r.status}</span></>;
+     const details=<>
+       {r.due_date&&<p>Due {r.due_date}{['DUE','DRAFT'].includes(r.status)&&r.due_date<businessDate?' · Overdue':''}</p>}
+       {r.status==='PUBLISHED'&&<p><a className="reportLink" href={'/reports/'+r.id}>View printable report</a></p>}
+       {r.status==='DRAFT'&&<p><a href={'/reports/'+r.id}>Preview draft</a></p>}
+       {r.status==='DUE'&&<MutationForm operation="draftReport"><input type="hidden" name="report" value={r.id}/><button>Prepare draft</button></MutationForm>}
+       {isManager&&r.status==='DRAFT'&&<MutationForm operation="publishReport"><input type="hidden" name="report" value={r.id}/><label>Delay explanation for the donor<textarea name="explanation" maxLength={2000}/></label><button>Publish report</button></MutationForm>}
+     </>;
+     return isManager
+       ? <ExpandableCard key={r.id} heading={heading}>{details}</ExpandableCard>
+       : <article className="item" key={r.id}>{heading}{details}</article>;
+   })}
+ </section>}
  {section==='tasks'&&(worker&&<section id="tasks" className="card"><p className="eyebrow">FIELD WORK</p><h2>My tasks</h2>{tasks.length===0?<p className="muted">No tasks assigned yet.</p>:tasks.map(t=><article className="item" key={t.id}><h3>{t.title}</h3><p>{t.project} · Due {date(t.due_on)} · {t.progress}% verified</p><p>{t.description}</p><p>{t.target_description}</p><details><summary>Update progress</summary><ProgressForm task={t.id} initialKey={crypto.randomUUID()}/></details></article>)}</section>)}
  {section==='reviews'&&((lead||ops)&&<section id="reviews" className="card"><p className="eyebrow">VERIFICATION</p><h2>Review queue</h2>{reviews.length===0?<p className="muted">No submissions waiting for review.</p>:reviews.map(u=><article className="item" key={u.id}><h3>{u.title} <span className="badge">{u.claimed_pct}% claimed</span></h3><p>{u.project} · {u.note}</p>{u.blocker&&<p>Blocker: {u.blocker}</p>}<div>{u.evidence.map((e:{id:string;name:string})=><a key={e.id} href={`/api/evidence/${e.id}`} target="_blank">View evidence </a>)}</div><MutationForm operation="review"><input type="hidden" name="update" value={u.id}/><label>Return reason (required when returning)<input name="reason"/></label><label className="check"><input type="checkbox" name="visible"/> Make approved evidence donor-visible</label><div className="inline"><button name="decision" value="APPROVED">Approve</button><button name="decision" value="RETURNED" className="secondary">Return</button></div></MutationForm></article>)}</section>)}
- {section==='donors'&&<section className="card"><h2>Donor accounts</h2>{!donors.length&&<p className="muted">No donor accounts match these filters.</p>}
-    {isManager&&<details><summary>Add donor account</summary><DonorForm executives={executives}/></details>}
-    {donors.map(d=><article className="item" key={d.id}><h3>{d.name}</h3><p>{d.contact_name} {d.contact_email}</p>
-      <p>Relationship owner: {d.owner_name}</p>
-      {isManager&&<details><summary>Edit account and owner</summary><DonorForm executives={executives} donor={d}/></details>}</article>)}
-  </section>}
- {section==='team'&&<section className="card"><h2>Partnerships team</h2>{team.map(person=><article className="item" key={person.user_id}><h3>{person.name}</h3><p>{person.accounts} donor accounts · {person.requests} open offers · {person.projects} active projects · {person.reports} open reports</p></article>)}</section>}
+ {section==='donors'&&<section className="card">
+   <h2 id="donorAccountsTitle">Donor accounts</h2>
+   {isManager&&<RecordFormDialog operation="saveDonor" triggerLabel="Add donor account" dialogTitle="Add donor account"
+     submitLabel="Save donor account" successText="Donor account added.">
+     <DonorFields executives={executives}/>
+   </RecordFormDialog>}
+   {donors.length===0?<p className="muted">No donor accounts match these filters.</p>:
+     <div className="donorTableScroll" tabIndex={0} role="region" aria-labelledby="donorAccountsTitle">
+       <table className="donorAccountsTable" aria-labelledby="donorAccountsTitle">
+         <thead><tr>
+           <th scope="col">Organization</th><th scope="col">Contact name</th><th scope="col">Contact email</th>
+           <th scope="col">Relationship owner</th>{isManager&&<th scope="col">Actions</th>}
+         </tr></thead>
+         <tbody>{donors.map(d=><tr key={d.id}>
+           <th scope="row">{d.name}</th><td>{d.contact_name||'—'}</td><td>{d.contact_email||'—'}</td><td>{d.owner_name}</td>
+           {isManager&&<td><RecordFormDialog operation="saveDonor" triggerLabel="Edit donor account" dialogTitle="Edit donor account"
+             submitLabel="Save donor account" successText="Donor account updated." triggerClassName="secondary donorEditButton" resetOnSuccess={false}>
+             <DonorFields executives={executives} donor={d}/>
+           </RecordFormDialog></td>}
+         </tr>)}</tbody>
+       </table>
+     </div>}
+ </section>}
+ {section==='team'&&isManager&&<section className="card"><h2>Partnerships team</h2>
+   {!team.length&&<p className="muted">No active executives.</p>}
+   {team.map(person=><ExpandableCard key={person.user_id} heading={<>
+     <strong>{person.name}</strong>
+     <span className="executiveAssignmentSummary">{person.accounts.length} donor accounts · {person.requests.length} open offers · {person.projects.filter(project=>project.status==='ACTIVE').length} active projects · {person.reports.length} open reports</span>
+   </>}>
+     <div className="executiveAssignments">
+       <section><h3>Assigned donors</h3>
+         {person.accounts.length?<ul>{person.accounts.map(name=><li key={name}>{name}</li>)}</ul>:<p>No assigned donors.</p>}
+       </section>
+       <section><h3>Assigned projects</h3>
+         {person.projects.length?<ul>{person.projects.map((project,index)=><li key={index}>
+           <strong>{project.title}</strong> · {project.donor} · {project.site} · {project.status==='READY'?'Ready for funding':project.status.toLowerCase()}
+         </li>)}</ul>:<p>No assigned projects.</p>}
+       </section>
+       <section><h3>Open funding offers</h3>
+         {person.requests.length?<ul>{person.requests.map((offer,index)=><li key={index}>
+           {offer.donor}{offer.sector&&' · '+offer.sector} · {money(offer.budget)} offered
+         </li>)}</ul>:<p>No open funding offers.</p>}
+       </section>
+       <section><h3>Open reports</h3>
+         {person.reports.length?<ul>{person.reports.map((report,index)=><li key={index}>
+           {report.title} · {report.period} · {report.status.toLowerCase()}
+         </li>)}</ul>:<p>No open reports.</p>}
+       </section>
+     </div>
+   </ExpandableCard>)}
+ </section>}
  {section==='history'&&<section className="card"><h2>My submissions</h2>{!history.length&&<p>You have no submissions yet.</p>}
    {history.map(u=><article className="item" key={u.id}><h3>{u.title}</h3><p>{date(u.created_at)} · {u.claimed_pct}% claimed · {u.review_status}</p><p>{u.note}</p>{u.review_note&&<p>Review: {u.review_note}</p>}</article>)}</section>}
  {section==='workload'&&<section className="card"><h2>Team workload</h2>
@@ -487,21 +582,21 @@ export default async function Portal({kind,section='overview',query='',page='1',
    {!projects.some(p=>['RED','AMBER'].includes(p.health.status))&&<p className="muted">No risks in your project portfolio.</p>}
    </>}</section>}
  {section==='profile'&&<section className="card"><p className="eyebrow">ACCOUNT</p><h2>Your profile</h2><p><strong>Name:</strong> {identity?.name}</p><p><strong>Email:</strong> {identity?.email}</p><p><strong>Role:</strong> {me.role.replaceAll('_',' ')}</p>{worker&&<div className="fieldProfileActions"><SignOutButton/></div>}</section>}
- {Object.hasOwn(countBySection,section)&&<ListPager section={section} query={search} status={appliedStatus} page={currentPage} count={countBySection[section]}/>}
+ {Object.hasOwn(countBySection,section)&&<ListPager section={section} query={search} status={appliedStatus} page={currentPage} count={countBySection[section]}
+   filters={section==='requests'?Object.fromEntries(offerFilterFields.filter(filter=>filter.value).map(filter=>[filter.name,filter.value])):undefined}/>}
  </div></main></CollapsibleShell>
 }
 
-function DonorForm({executives,donor}:{executives:{user_id:string;name:string}[];donor?:{id:string;name:string;contact_name:string|null;contact_email:string|null;account_owner_id:string;owner_name:string}}) {
+function DonorFields({executives,donor}:{executives:{user_id:string;name:string}[];donor?:{id:string;name:string;contact_name:string|null;contact_email:string|null;account_owner_id:string;owner_name:string}}) {
  const selectedOwner=executives.find(executive=>executive.user_id===donor?.account_owner_id)?.user_id ?? '';
- return <MutationForm operation="saveDonor" className="formgrid">
+ return <>
   <input name="donor" type="hidden" value={donor?.id||''}/>
   <label>Organization<input name="name" required defaultValue={donor?.name}/></label>
   <label>Contact name<input name="contact" defaultValue={donor?.contact_name||''}/></label>
   <label>Contact email<input name="email" type="email" defaultValue={donor?.contact_email||''}/></label>
   <label>Relationship owner<select name="owner" required defaultValue={selectedOwner}><option value="" disabled>Select executive</option>
     {executives.map(executive=><option key={executive.user_id} value={executive.user_id}>{executive.name}</option>)}</select></label>
-  <button>Save donor account</button>
- </MutationForm>;
+ </>;
 }
 
 function InventoryFields({project}:{project?:{id:string;title:string;vertical:string;site:string;district:string|null;state:string|null;scope:string|null;target_beneficiaries:number|null;estimate_inr:string;status:string}}) {
