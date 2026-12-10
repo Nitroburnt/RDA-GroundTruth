@@ -37,7 +37,6 @@ BEGIN
  END LOOP;
 END $$;
 CREATE INDEX IF NOT EXISTS audit_entity_created ON audit_events(entity_type,entity_id,created_at DESC);
-CREATE INDEX IF NOT EXISTS requests_owner ON funding_requests(partnership_owner_id);
 CREATE INDEX IF NOT EXISTS proposals_project ON proposals(project_id);
 CREATE INDEX IF NOT EXISTS assessments_lead ON assessments(lead_id);
 CREATE INDEX IF NOT EXISTS profiles_supervisor ON profiles(supervisor_id);

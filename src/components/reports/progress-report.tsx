@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { ArrowLeft } from 'lucide-react';
 import type { ProgressSnapshot } from '@/services/reporting';
 import PrintButton from '@/components/forms/print-button';
 
@@ -10,8 +11,11 @@ export default function ProgressReport({snapshot,mode,back,showTrace=false}:{
   const publishedDay=s.publishedAt?new Date(s.publishedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium'}):null;
   const liveDay=new Date().toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium'});
   return <main className="report">
-    <div className="reportTools noPrint"><a href={back.href}>{back.label}</a>{mode!=='draft'&&<PrintButton/>}</div>
-    <p className="eyebrow">ImpactBridge · {title}</p>
+    <div className="reportTools noPrint">
+      <a className="reportLink reportBack" href={back.href}><ArrowLeft size={16} aria-hidden="true"/>{back.label}</a>
+      {mode!=='draft'&&<PrintButton/>}
+    </div>
+    <p className="eyebrow">GroundTruth · {title}</p>
     <h1>{s.title}</h1><p>{s.period} · {s.donor}</p>
     {mode==='live'&&<p>Verified as of {liveDay}.</p>}
     {s.periodStart&&s.periodEnd&&<p>Reporting period: <time>{s.periodStart}</time> through <time>{s.periodEnd}</time></p>}

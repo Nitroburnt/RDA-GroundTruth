@@ -9,11 +9,13 @@ export function ListFilters({
   query,
   status,
   options,
+  statusLabels,
 }: {
   section: string;
   query: string;
   status: string;
   options: string[];
+  statusLabels?: Record<string, string>;
 }) {
   const router = useRouter();
   const [prevSection, setPrevSection] = useState(section);
@@ -90,7 +92,7 @@ export function ListFilters({
             <option value="">All statuses</option>
             {options.map(option => (
               <option key={option} value={option}>
-                {option.replaceAll('_', ' ')}
+                {statusLabels?.[option] ?? option.replaceAll('_', ' ')}
               </option>
             ))}
           </select>

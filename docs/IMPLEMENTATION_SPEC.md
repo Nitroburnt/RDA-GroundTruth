@@ -4,7 +4,11 @@ The user request overrides the supplied document. The system is a single local N
 
 The server enforces access for the Partnership Manager, Partnership Executive, Operations Manager, Team Lead, Field Worker, Donor, and Receiver roles. Donors and receivers can access only records for their respective organizations. Workers can access only their own assigned work. Accounts and roles are provisioned by an administrator.
 
+Each donor account has exactly one Partnerships Executive, and an executive can manage several donor accounts. The Partnerships Manager assigns or changes the executive on the donor account. Offers, proposals, donor-linked projects, reports, and authorized evidence follow the donor account's current executive. Ready projects from an assessment follow the assessment's donor until activation. General ready inventory is available for eligible matching.
+
 Budget offers are commitments, not received cash or expenditure. A READY unfunded project may be proposed against an OPEN funding request. Donor acceptance must lock the request and project in a transaction, verify remaining allocation, activate the project and prevent duplicate funding. The alternative route creates a READY project through a reviewed assessment.
+
+Donors can request a needs assessment for their open funding offers. Operations records a positive INR assessment cost and its expense breakdown, and the donor allocates the quoted amount separately from the project budget. Donors and authorized Partnerships users see a closure prompt for an offer with assessments. Closure requires the donor to allocate all assessment costs and the person closing the offer to confirm. Offers without assessments can close directly. Closing withdraws pending proposals and preserves existing project allocations.
 
 Progress updates are claims until approved by an authorized different reviewer. A 100% claim requires valid private image evidence. Task progress uses the latest approved update; milestones average tasks; projects weight milestones. Explainable RAG rules use Kolkata business dates. Published report JSON is immutable and includes verified data only.
 

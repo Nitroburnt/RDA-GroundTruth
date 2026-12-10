@@ -26,14 +26,21 @@ const specifications = [
   ['Family reading initiative','Education','Hyderabad'],
 ] as const;
 
+const deliveryTasks = [
+  ['Prepare site checklist','Add the date of the site check and mark any items still outstanding.'],
+  ['Verify site readiness','Confirm which spaces are ready to use and list any remaining access issues.'],
+  ['Coordinate delivery','Confirm the delivery date and list any materials that have yet to arrive.'],
+  ['Record participation','Reconcile the participant total with the attendance register.'],
+  ['Collect feedback','Summarize the feedback received and identify one change for the next session.'],
+  ['Check closing deliverables','List the items handed over and flag anything still awaiting sign-off.'],
+] as const;
+
 export async function seedPortfolio(client:PoolClient, ids:Record<string,string>, donors:Record<string,string>) {
-  const [aster,bluebird,cedar,dawn] = ['Aster Foundation','Bluebird Giving','Cedar Community Trust','Dawn Impact Fund'].map(name=>donors[name]);
   const owner = [ids.executive,ids.executive,ids.executive2,ids.executive2];
-  const companies = [aster,bluebird,cedar,dawn];
-  await client.query('UPDATE donors SET account_owner_id=$1 WHERE id=ANY($2::uuid[]) AND account_owner_id IS NULL',[ids.executive2,[cedar,dawn]]);
+  const companies = [donors.donor,donors.donor2,donors.donor3,donors.donor4];
   for (let offset=0;offset<4;offset++) {
-    await client.query(`INSERT INTO funding_requests(id,donor_id,partnership_owner_id,budget_inr,preferred_vertical,preferred_location,notes,created_by,created_at)
-      VALUES($1,$2,$3,2200000,$4,$5,'Synthetic planning scenario',$3,now()-interval '90 days') ON CONFLICT(id) DO NOTHING`,
+    await client.query(`INSERT INTO funding_requests(id,donor_id,budget_inr,preferred_vertical,preferred_location,notes,created_by,created_at)
+      VALUES($1,$2,2200000,$4,$5,'Synthetic planning scenario',$3,now()-interval '90 days') ON CONFLICT(id) DO NOTHING`,
       [seedId(10+offset),companies[offset],owner[offset],verticals[offset+1],['Pune','Pune','Nashik','Nagpur'][offset]]);
   }
   for (let offset=0;offset<3;offset++) {
@@ -42,7 +49,7 @@ export async function seedPortfolio(client:PoolClient, ids:Record<string,string>
       [seedId(30+offset),seedId(11+offset),offset?ids.lead2:null,'Synthetic assessment: consult the site and record proposed deliverables.',offset?'IN_PROGRESS':'REQUESTED']);
   }
 
-  const targets:{task:string;worker:string;lead:string;complete:boolean;blocker:string|null}[]=[];
+  const targets:{task:string;worker:string;lead:string;complete:boolean;blocker:string|null;reviewNote:string}[]=[];
   const fundedProjects=[original(3)];
   const allocations = [original(1),seedId(11),seedId(12),seedId(13),original(2)];
   const fundedCompany = [0,1,2,3,1];
@@ -56,17 +63,17 @@ export async function seedPortfolio(client:PoolClient, ids:Record<string,string>
     const project = seedId(100+index);
     const budget = index===0?150000:120000+index*24000;
     await client.query(`INSERT INTO projects(id,title,vertical,site,scope,target_beneficiaries,estimate_inr,allocated_inr,
-       donor_id,request_id,partnership_owner_id,lead_id,start_on,due_on,status,source_key,created_at)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CURRENT_DATE-75,CURRENT_DATE+$13::int,$14,$15,now()-interval '80 days')
+       donor_id,request_id,lead_id,start_on,due_on,status,source_key,created_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CURRENT_DATE-75,CURRENT_DATE+$12::int,$13,$14,now()-interval '80 days')
        ON CONFLICT(id) DO NOTHING`,[project,title,vertical,site,'Demonstration: deliver and verify the site plan for '+title.toLowerCase()+'.',
       90+index*15,budget,funded?budget:null,funded?companies[company]:null,funded?allocations[index]:null,
-      funded?owner[company]:ids.executive,funded?lead:null,completed?-5:30,index<4?'ACTIVE':completed?'COMPLETED':index<13?'READY':'DRAFT','demo-portfolio-'+index]);
+      funded?lead:null,completed?-5:30,index<4?'ACTIVE':completed?'COMPLETED':index<13?'READY':'DRAFT','demo-portfolio-'+index]);
     if (funded) {
       fundedProjects.push(project);
       await client.query(`INSERT INTO proposals(id,request_id,project_id,amount_inr,scope_snapshot,sent_by,status,decision_by,decision_at,created_at)
         SELECT $1,p.request_id,p.id,p.allocated_inr,jsonb_build_object('title',p.title,'site',p.site,'scope',p.scope,'target',p.target_beneficiaries),
-        p.partnership_owner_id,'ACCEPTED',$3,now()-interval '76 days',now()-interval '79 days' FROM projects p WHERE p.id=$2
-        ON CONFLICT(id) DO NOTHING`,[seedId(200+index),project,[ids.donor,ids.donor2,ids.donor3,ids.donor4][company]]);
+        $4,'ACCEPTED',$3,now()-interval '76 days',now()-interval '79 days' FROM projects p WHERE p.id=$2
+        ON CONFLICT(id) DO NOTHING`,[seedId(200+index),project,[ids.donor,ids.donor2,ids.donor3,ids.donor4][company],owner[company]]);
     }
     for (let stage=0;stage<3;stage++) {
       const slot=index*3+stage;
@@ -77,9 +84,10 @@ export async function seedPortfolio(client:PoolClient, ids:Record<string,string>
         [milestone,project,['Site setup','Delivery','Handover and checks'][stage],'Synthetic MoU deliverable.',stage===1?2:1,due,stage]);
       for(let unit=0;unit<2;unit++) {
         const task = seedId(500+slot*2+unit);
-        await seedTask(client,task,milestone,['Prepare site checklist','Verify site readiness','Coordinate delivery','Record participation','Collect feedback','Check closing deliverables'][stage*2+unit],
+        const [taskTitle,reviewNote]=deliveryTasks[stage*2+unit];
+        await seedTask(client,task,milestone,taskTitle,
           funded?worker:null,due,completed?'COMPLETED':funded?'IN_PROGRESS':'NOT_STARTED');
-        if(funded) targets.push({task,worker,lead,complete:completed,blocker:index===0&&stage===1&&unit===0?'Awaiting site confirmation.':null});
+        if(funded) targets.push({task,worker,lead,complete:completed,reviewNote,blocker:index===0&&stage===1&&unit===0?'Awaiting site confirmation.':null});
       }
     }
   }
@@ -91,11 +99,15 @@ export async function seedPortfolio(client:PoolClient, ids:Record<string,string>
     for(let unit=0;unit<2;unit++) {
       const task=seedId(610+index*2+unit);
       await seedTask(client,task,milestone,unit?'Verify attendance summaries':'Prepare session resources',ids.worker,18+index,'IN_PROGRESS');
-      targets.push({task,worker:ids.worker,lead:ids.lead,complete:false,blocker:null});
+      const reviewNote=unit
+        ? 'Check the attendance total for outreach session '+(index+1)+' against the sign-in sheet.'
+        : 'List the resources ready for outreach session '+(index+1)+' and flag any missing supplies.';
+      targets.push({task,worker:ids.worker,lead:ids.lead,complete:false,blocker:null,reviewNote});
     }
   }
   await seedTask(client,seedId(622),original(5),'Prepare the outreach checklist',ids.worker,7,'IN_PROGRESS');
-  targets.push({task:seedId(622),worker:ids.worker,lead:ids.lead,complete:false,blocker:null});
+  targets.push({task:seedId(622),worker:ids.worker,lead:ids.lead,complete:false,blocker:null,
+    reviewNote:'Confirm the outreach venue and record who will bring the screening supplies.'});
   const ranked = [...targets.filter(task=>task.complete),...targets.filter(task=>!task.complete)];
 
   const evidenceDirectory=process.env.LOCAL_EVIDENCE_DIR||'./storage/evidence';
@@ -122,11 +134,18 @@ export async function seedPortfolio(client:PoolClient, ids:Record<string,string>
   for(let index=0;index<69-ranked.length;index++){
     const entry=ranked[6+index];
     const pending=index%3!==0 && !(index>=18&&index<=23);
+    const update=seedId(900+index);
+    const clientKey=seedId(1100+index);
     await client.query(`INSERT INTO progress_updates(id,task_id,submitted_by,claimed_pct,note,review_status,reviewed_by,
       reviewed_at,review_note,client_key,created_at)
       VALUES($1,$2,$3,80,'Synthetic follow-up observation',$4,$5,$6,$7,$8,now()-interval '3 days')
-      ON CONFLICT DO NOTHING`,[seedId(900+index),entry.task,entry.worker,pending?'PENDING':'RETURNED',pending?null:entry.lead,
-      pending?null:new Date(Date.now()-86400000),pending?null:'Please include the site checklist.',seedId(1100+index)]);
+      ON CONFLICT DO NOTHING`,[update,entry.task,entry.worker,pending?'PENDING':'RETURNED',pending?null:entry.lead,
+      pending?null:new Date(Date.now()-86400000),pending?null:entry.reviewNote,clientKey]);
+    if(!pending){
+      await client.query(`UPDATE progress_updates SET review_note=$1
+        WHERE id=$2 AND client_key=$3 AND review_status='RETURNED'
+          AND review_note='Please include the site checklist.'`,[entry.reviewNote,update,clientKey]);
+    }
   }
   for(const [index,request,project] of [[0,seedId(12),seedId(108)],[1,seedId(13),seedId(109)]] as const){
     await client.query(`INSERT INTO proposals(id,request_id,project_id,amount_inr,scope_snapshot,sent_by)

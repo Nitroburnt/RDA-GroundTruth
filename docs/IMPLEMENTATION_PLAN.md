@@ -43,3 +43,60 @@
 ### Funding offer ownership verification
 
 - The production build, ESLint, all 12 unit tests, and the HTTP acceptance suite passed. The suite verified that managers can assign an open, unassigned offer once, the manager and assigned executive see the saved name on a fresh request, and closed offers have no assignment control. Direct requests to reassign an offer or assign a closed offer were rejected.
+
+### Sign-in footer verification
+
+- Removed the prototype footer text. The local `/login` route returned HTTP 200 with the sign-in form and without the removed text. ESLint passed.
+
+### Donor relationship ownership verification
+
+- Applied migration `005_donor_relationship_owner.sql` twice to local PostgreSQL. The four synthetic donors retain their account owners across two executives, and offers and projects derive ownership from the donor. One offer had a different legacy owner and now follows its donor account. A disposable schema verified backfill from a single legacy owner and rollback when legacy ownership was ambiguous.
+- The production build, ESLint, all 12 unit tests, and the PostgreSQL integration suite passed. On localhost, authenticated executive requests loaded overview, donor accounts, offers, projects, proposals and reports. The manager's team page also loaded.
+- The HTTP acceptance suite passed on a fresh PostgreSQL schema. It checked the owner requirement at both the API and database, then transferred a donor and verified the new and previous executives' access to open and closed offers, projects, proposals, published reports and private evidence. The report test uses Kolkata business dates so it includes evidence approved after Kolkata midnight and before UTC midnight.
+
+### Report navigation verification
+
+- Confirmed the local donor report list renders the printable report links as buttons and the report toolbar includes a left-arrow link back to the list. ESLint and TypeScript passed.
+
+### Executive display names verification
+
+- Updated the existing demo names through the seed and verified that Executive 1 and Executive 2 appear on the local Partnerships team, funding offers, and donor accounts pages. TypeScript passed.
+
+### Donor display names verification
+
+- Applied AMD, Lloyds, DELL, and Oracle to the existing demo donor records through the seed. Verified all four names in PostgreSQL and on the local Donor accounts and Funding offers pages. Existing published snapshots retain their original donor names. TypeScript passed.
+
+### Evidence photo picker and demo review notes verification
+
+- Checked the styled photo picker in the local browser and confirmed a 100% claim without a photo shows the validation message beside the picker. ESLint and TypeScript passed. Physical-device photo selection remains open.
+- Reseeded the local demo records. PostgreSQL showed 10 returned demo submissions with four distinct task-specific notes and no copies of the old placeholder. The worker's Returned history showed distinct notes for attendance, resources, participation, and checklist tasks.
+
+### Active project progress chart verification
+
+- Verified in the Operations dashboard that all six displayed project tracks extend to 100% at 18% opacity and that verified progress uses a solid fill of the same color. The completed project fills the entire track. ESLint and TypeScript passed.
+
+### Team lead display names verification
+
+- Reseeded the existing demo accounts and verified Team Lead 1 and Team Lead 2 appear in order in the local Operations assessment assignment dropdowns. TypeScript passed.
+
+### One-time team lead assignment verification
+
+- The production build, ESLint, all 12 unit tests, and the HTTP acceptance suite passed. The suite assigned leads to an assessment and an active project, verified the saved names and absent assignment forms on fresh requests, and confirmed that direct reassignment requests leave the saved lead intact. It also verified that returning an assessment keeps the lead and allows that lead to resubmit.
+
+### Project registration dialog verification
+
+- The production build, ESLint, and the HTTP acceptance suite passed. The suite registered a synthetic project through the form and carried it through the funding workflow. In the browser, the button opened a modal containing all nine fields and focused the project title. Escape and Cancel dismissed the modal and restored focus to the button.
+
+### Evidence camera verification
+
+- The production build, ESLint, and the HTTP acceptance suite passed. In the worker portal, verified separate Choose files and Take photo controls, keyboard focus, adding and removing local image previews, and the shared three-photo limit. The browser camera path requests video only and stops the stream when the dialog closes. Physical camera capture and the phone's native capture fallback remain unverified.
+
+### Donor proposal status verification
+
+- Authenticated local HTTP checks verified the RECEIVED status and filter, the Received date label for donors, the Sent labels for Partnerships, and the donor decision controls. TypeScript and ESLint for the changed components passed.
+
+### Assessment cost and offer closure verification
+
+- Applied the assessment cost migration twice to local PostgreSQL. The production build, ESLint, all 12 unit tests, and the PostgreSQL integration suite passed.
+- The HTTP acceptance suite verified donor assessment requests, record and role checks, the donor and Partnerships closure prompts in rendered HTML, exact quoted-cost allocation, rejection of repeat allocations and later quote edits, confirmed closure after allocation, and direct closure without an assessment. An existing funded project remained active after the assessed offer was closed.
+- Authenticated local HTTP requests verified the Partnerships closure dialog markup and the Operations cost request controls. Browser interaction with the dialog was not tested.

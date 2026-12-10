@@ -6,7 +6,7 @@ const json = (body:unknown,status:number)=>Response.json(body,{status,headers:{'
 export async function POST(request:Request,{params}:{params:Promise<{operation:string}>}) {
   const origin = request.headers.get('origin');
   const expected = process.env.BETTER_AUTH_URL ? new URL(process.env.BETTER_AUTH_URL).origin : new URL(request.url).origin;
-  if (origin!==expected) return json({ok:false,message:'This request must come from the ImpactBridge portal.'},403);
+  if (origin!==expected) return json({ok:false,message:'This request must come from the GroundTruth portal.'},403);
   if (Number(request.headers.get('content-length'))>maxBody) return json({ok:false,message:'The submission is too large.'},413);
   const {operation} = await params;
   let form:FormData;

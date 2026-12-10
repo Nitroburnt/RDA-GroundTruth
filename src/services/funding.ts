@@ -22,7 +22,7 @@ export async function decideProposal(proposalId: string, actorId: string, decisi
       // Numeric comparison stays in PostgreSQL to avoid floating-point money errors.
       const budget=await c.query(`SELECT $1::numeric - COALESCE(sum(amount_inr),0) >= $2::numeric AS fits FROM proposals WHERE request_id=$3 AND status='ACCEPTED'`,[r.budget_inr,p.amount_inr,request_id]);
       if (!budget.rows[0].fits) throw new Error('Insufficient remaining budget');
-      await c.query(`UPDATE projects SET donor_id=$1,request_id=$2,allocated_inr=$3,status='ACTIVE',partnership_owner_id=$5,updated_at=now() WHERE id=$4`,[r.donor_id,request_id,p.amount_inr,project_id,r.partnership_owner_id||p.sent_by]);
+      await c.query(`UPDATE projects SET donor_id=$1,request_id=$2,allocated_inr=$3,status='ACTIVE',updated_at=now() WHERE id=$4`,[r.donor_id,request_id,p.amount_inr,project_id]);
       await c.query(`UPDATE proposals SET status='WITHDRAWN',updated_at=now() WHERE project_id=$1 AND id<>$2 AND status='SENT'`,[project_id,proposalId]);
     }
     await c.query('UPDATE proposals SET status=$1,decision_by=$2,decision_at=now(),updated_at=now() WHERE id=$3',[decision,actorId,proposalId]);
@@ -35,6 +35,8 @@ export async function decideProposal(proposalId: string, actorId: string, decisi
 // Both the candidate list and proposal creation apply this predicate.
 export const fundingProjectFit = `
   p.status='READY' AND p.donor_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM assessments a JOIN funding_requests source ON source.id=a.request_id
+    WHERE a.id=p.assessment_id AND source.donor_id<>r.donor_id)
   AND (r.preferred_vertical IS NULL OR lower(r.preferred_vertical)=lower(p.vertical))
   AND funding_place_matches(r.preferred_location,r.preferred_place_id,p.site,p.district,p.state,
     EXISTS(SELECT 1 FROM assessments a WHERE a.id=p.assessment_id AND a.request_id=r.id))
@@ -44,9 +46,10 @@ export const fundingProjectFit = `
 
 export async function sendProposal(requestId: string, projectId: string, actor: string) {
   return transaction(async client => {
-    const request = await client.query(`SELECT r.id FROM funding_requests r JOIN profiles me ON me.user_id=$2 AND me.active
+    const request = await client.query(`SELECT r.id FROM funding_requests r JOIN donors d ON d.id=r.donor_id
+      JOIN profiles me ON me.user_id=$2 AND me.active
       WHERE r.id=$1 AND r.status='OPEN' AND (me.role='PARTNERSHIP_MANAGER' OR
-      (me.role='PARTNERSHIP_EXEC' AND r.partnership_owner_id=me.user_id)) FOR UPDATE OF r`, [requestId,actor]);
+      (me.role='PARTNERSHIP_EXEC' AND d.account_owner_id=me.user_id)) FOR UPDATE OF r FOR SHARE OF d`, [requestId,actor]);
     if (!request.rowCount) throw new Error('The funding offer is unavailable.');
     await client.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[projectId]);
     const sent = await client.query(`INSERT INTO proposals(request_id,project_id,amount_inr,scope_snapshot,sent_by)

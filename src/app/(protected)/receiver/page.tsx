@@ -54,7 +54,7 @@ export default async function Page({searchParams}: {searchParams:Promise<{sectio
   if (section==='projects' && ((!detail && page>lastPage) || (detail && page>1 && !detail.entries.length))) redirect(projectHref);
 
   return <CollapsibleShell hasMobileBottomNav sidebar={<>
-    <div className="sidebarNavigation"><div className="brand"><span className="mark" aria-hidden="true">✳</span> ImpactBridge</div>
+    <div className="sidebarNavigation"><div className="brand"><span className="mark" aria-hidden="true">✳</span> GroundTruth</div>
       <p className="sideLabel">WORKSPACE</p>
       {navigation.filter(item=>item.id!=='profile').map(item=><PortalLink key={item.id} href={`/receiver?section=${item.id}`} className={section===item.id ? 'navActive' : undefined} aria-current={section===item.id ? 'page' : undefined}>{item.label}</PortalLink>)}
     </div>

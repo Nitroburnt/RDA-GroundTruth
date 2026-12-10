@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PoolClient } from 'pg';
 import { locationContext } from '@/lib/location-search';
 import { customSectorOption, fundingSectors } from '@/lib/funding-sectors';
 import { currentProfile } from '@/lib/session';
@@ -37,6 +38,17 @@ async function actor(roles: string[]) {
 }
 
 type Profile = Awaited<ReturnType<typeof currentProfile>>;
+const offerParticipants=['DONOR',...partnerships];
+
+async function lockOpenOffer(client:PoolClient, request:string, me:Profile) {
+  const offer=await client.query(`SELECT r.id FROM funding_requests r JOIN donors d ON d.id=r.donor_id
+    WHERE r.id=$1 AND r.status='OPEN' AND (
+      ($2='DONOR' AND r.donor_id=$3) OR ($2='PARTNERSHIP_EXEC' AND d.account_owner_id=$4)
+      OR $2 IN ('PARTNERSHIP_MANAGER','OPERATIONS_MANAGER')
+    ) FOR UPDATE OF r FOR SHARE OF d`,[request,me.role,me.donor_id,me.user_id]);
+  if (!offer.rowCount) throw new Error('The open offer is unavailable.');
+}
+
 async function change(profile: Profile, statement: string, values: unknown[], unavailable: string) {
   await transaction(async client => {
     const result = await client.query(statement, values);
@@ -57,11 +69,11 @@ async function decide(form: FormData) {
 async function saveDonor(form: FormData) {
   const me = await actor(['PARTNERSHIP_MANAGER']);
   const donor = field(form,'donor');
-  const owner = field(form,'owner') || null;
+  const owner = input(form,'owner',z.string().min(1,'Select a Partnerships Executive.'));
   const name = input(form,'name',label);
   const contact = input(form,'contact',notes) || null;
   const email = field(form,'email') ? z.email().parse(field(form,'email')) : null;
-  const guard = "($4::text IS NULL OR EXISTS (SELECT 1 FROM profiles WHERE user_id=$4 AND role='PARTNERSHIP_EXEC' AND active))";
+  const guard = "EXISTS (SELECT 1 FROM profiles WHERE user_id=$4 AND role='PARTNERSHIP_EXEC' AND active)";
   await change(me, donor
     ? `UPDATE donors SET name=$1,contact_name=$2,contact_email=$3,account_owner_id=$4,updated_at=now() WHERE id=$5 AND ${guard}`
     : `INSERT INTO donors(name,contact_name,contact_email,account_owner_id) SELECT $1,$2,$3,$4 WHERE ${guard}`,
@@ -88,45 +100,82 @@ async function createRequest(form: FormData) {
     if(!place||field(form,'location')!==place.name)throw new FieldError('location',locationError);
     const display=place.name+' · '+locationContext(place);
     const result=await client.query(`INSERT INTO funding_requests(
-      donor_id,partnership_owner_id,budget_inr,preferred_vertical,preferred_location,notes,created_by,preferred_place_id,preferred_place_label)
-      SELECT d.id, CASE WHEN $7='PARTNERSHIP_EXEC' THEN $6 ELSE d.account_owner_id END,$2,$3,$4,$5,$6,$8,$9 FROM donors d
+      donor_id,budget_inr,preferred_vertical,preferred_location,notes,created_by,preferred_place_id,preferred_place_label)
+      SELECT d.id,$2,$3,$4,$5,$6,$8,$9 FROM donors d
       WHERE d.id=$1 AND ($7<>'PARTNERSHIP_EXEC' OR d.account_owner_id=$6)`,
       [donor,budget,sector,place.name,offerNotes,me.user_id,me.role,place.id,display]);
     if(!result.rowCount)throw new Error('The donor account is unavailable.');
   },me.user_id);
 }
 
-async function assignOwner(form: FormData) {
-  const me = await actor(['PARTNERSHIP_MANAGER']);
-  await change(me, `UPDATE funding_requests SET partnership_owner_id=$1,updated_at=now()
-    WHERE id=$2 AND status='OPEN' AND partnership_owner_id IS NULL
-      AND EXISTS(SELECT 1 FROM profiles WHERE user_id=$1 AND role='PARTNERSHIP_EXEC' AND active)`,
-    [field(form,'owner'),input(form,'request',id)], 'Select an active executive for an open offer without an owner.');
-}
-
 async function closeRequest(form: FormData) {
-  const me=await actor(['PARTNERSHIP_MANAGER']);
-  await change(me,`WITH closed AS (
-    UPDATE funding_requests SET status='CLOSED',updated_at=now() WHERE id=$1 AND status='OPEN' RETURNING id
-  ), withdrawn AS (
-    UPDATE proposals SET status='WITHDRAWN',updated_at=now() FROM closed
-    WHERE proposals.request_id=closed.id AND proposals.status='SENT'
-  ) SELECT id FROM closed`,[input(form,'request',id)],'The open offer is unavailable.');
+  const me=await actor(offerParticipants);
+  const request=input(form,'request',id);
+  await transaction(async client=>{
+    await lockOpenOffer(client,request,me);
+    const {rows:[costs]}=await client.query<{has_assessment:boolean;has_unallocated:boolean}>(`
+      SELECT count(*)>0 AS has_assessment,
+        count(*) FILTER (WHERE cost_allocated_at IS NULL)>0 AS has_unallocated
+      FROM assessments WHERE request_id=$1`,[request]);
+    if (costs.has_unallocated) {
+      throw new Error('A needs assessment was requested for this offer. Operations must request its cost and the donor must allocate it before closing.');
+    }
+    if (costs.has_assessment && field(form,'confirmAssessmentCosts')!=='yes') {
+      throw new Error('Confirm the assessment costs before closing this offer.');
+    }
+    await client.query("UPDATE funding_requests SET status='CLOSED',updated_at=now() WHERE id=$1",[request]);
+    await client.query("UPDATE proposals SET status='WITHDRAWN',updated_at=now() WHERE request_id=$1 AND status='SENT'",[request]);
+  },me.user_id);
 }
 
 async function requestAssessment(form: FormData) {
-  const me = await actor(partnerships);
-  await change(me, `INSERT INTO assessments(request_id,status,needs) SELECT id,'REQUESTED',$4 FROM funding_requests
-    WHERE id=$1 AND status='OPEN' AND ($2='PARTNERSHIP_MANAGER' OR partnership_owner_id=$3)`,
-    [input(form,'request',id),me.role,me.user_id,input(form,'needs',notes)], 'The funding offer is unavailable.');
+  const me=await actor(offerParticipants);
+  const request=input(form,'request',id);
+  const needs=input(form,'needs',notes);
+  await transaction(async client=>{
+    await lockOpenOffer(client,request,me);
+    const result=await client.query(`INSERT INTO assessments(request_id,status,needs,requested_by)
+      SELECT $1,'REQUESTED',$2,$3 WHERE $4<>'DONOR' OR NOT EXISTS (
+        SELECT 1 FROM assessments WHERE request_id=$1
+      )`,[request,needs,me.user_id,me.role]);
+    if (!result.rowCount) throw new Error('This offer already has a needs assessment.');
+  },me.user_id);
+}
+
+async function requestAssessmentCost(form:FormData) {
+  const me=await actor(['OPERATIONS_MANAGER']);
+  const request=input(form,'request',id);
+  const assessment=input(form,'assessment',id);
+  const cost=input(form,'cost',amount);
+  const reason=input(form,'reason',z.string().min(1,'Describe the assessment expenses.').max(500));
+  await transaction(async client=>{
+    await lockOpenOffer(client,request,me);
+    const result=await client.query(`UPDATE assessments SET cost_inr=$1,cost_reason=$2,cost_requested_by=$3,
+      cost_requested_at=now(),updated_at=now()
+      WHERE id=$4 AND request_id=$5 AND cost_allocated_at IS NULL`,[cost,reason,me.user_id,assessment,request]);
+    if (!result.rowCount) throw new Error('The assessment is unavailable or its cost is already allocated.');
+  },me.user_id);
+}
+
+async function allocateAssessmentCost(form:FormData) {
+  const me=await actor(['DONOR']);
+  const request=input(form,'request',id);
+  const assessment=input(form,'assessment',id);
+  const cost=input(form,'cost',amount);
+  await transaction(async client=>{
+    await lockOpenOffer(client,request,me);
+    const result=await client.query(`UPDATE assessments SET cost_allocated_by=$1,cost_allocated_at=now(),updated_at=now()
+      WHERE id=$2 AND request_id=$3 AND cost_inr=$4 AND cost_allocated_at IS NULL`,[me.user_id,assessment,request,cost]);
+    if (!result.rowCount) throw new Error('The assessment cost changed or was already allocated. Refresh the offer to see its current status.');
+  },me.user_id);
 }
 
 async function assignAssessment(form: FormData) {
   const me = await actor(['OPERATIONS_MANAGER']);
   await change(me, `UPDATE assessments SET lead_id=$1,status='IN_PROGRESS',updated_at=now()
-    WHERE id=$2 AND status IN ('REQUESTED','RETURNED','IN_PROGRESS')
+    WHERE id=$2 AND lead_id IS NULL AND status IN ('REQUESTED','RETURNED','IN_PROGRESS')
     AND EXISTS(SELECT 1 FROM profiles WHERE user_id=$1 AND role='TEAM_LEAD' AND active)`,
-    [field(form,'lead'),input(form,'assessment',id)], 'The assessment or lead is unavailable.');
+    [field(form,'lead'),input(form,'assessment',id)], 'Select an active team lead for an assessment that still needs one.');
 }
 
 async function submitAssessment(form: FormData) {
@@ -154,10 +203,10 @@ async function approveAssessment(form: FormData) {
   await change(me, `WITH approved AS (
     UPDATE assessments SET status='APPROVED',reviewed_by=$2,updated_at=now()
     WHERE id=$1 AND status='SUBMITTED' RETURNING *
-  ) INSERT INTO projects(title,vertical,site,district,state,scope,target_beneficiaries,estimate_inr,assessment_id,partnership_owner_id,start_on,due_on,status)
+  ) INSERT INTO projects(title,vertical,site,district,state,scope,target_beneficiaries,estimate_inr,assessment_id,start_on,due_on,status)
     SELECT 'Community project · '||a.site,a.vertical,a.site,a.district,a.state,a.proposed_scope,a.target_beneficiaries,
-      a.estimate_inr,a.id,r.partnership_owner_id,a.planned_start,a.planned_end,'READY'
-    FROM approved a JOIN funding_requests r ON r.id=a.request_id`, [assessment,me.user_id], 'The submitted assessment is unavailable.');
+      a.estimate_inr,a.id,a.planned_start,a.planned_end,'READY'
+    FROM approved a`, [assessment,me.user_id], 'The submitted assessment is unavailable.');
 }
 
 async function saveInventory(form: FormData) {
@@ -174,18 +223,11 @@ async function saveInventory(form: FormData) {
   await change(me,project?update:insert,[...values,...(project?[id.parse(project)]:[])],'The inventory project has a pending proposal or is unavailable.');
 }
 
-async function assignProjectOwner(form: FormData) {
-  const me = await actor(['PARTNERSHIP_MANAGER']);
-  await change(me,`UPDATE projects SET partnership_owner_id=$1,updated_at=now()
-    WHERE id=$2 AND EXISTS (SELECT 1 FROM profiles WHERE user_id=$1 AND role='PARTNERSHIP_EXEC' AND active)`,
-    [field(form,'owner'),input(form,'project',id)],'The project or executive is unavailable.');
-}
-
 async function assignLead(form: FormData) {
   const me = await actor(['OPERATIONS_MANAGER']);
-  await change(me, `UPDATE projects SET lead_id=$1,updated_at=now() WHERE id=$2 AND status='ACTIVE'
+  await change(me, `UPDATE projects SET lead_id=$1,updated_at=now() WHERE id=$2 AND status='ACTIVE' AND lead_id IS NULL
     AND EXISTS(SELECT 1 FROM profiles WHERE user_id=$1 AND role='TEAM_LEAD' AND active)`,
-    [field(form,'lead'),input(form,'project',id)], 'The project or lead is unavailable.');
+    [field(form,'lead'),input(form,'project',id)], 'Select an active team lead for an active project that still needs one.');
 }
 
 async function saveMilestone(form: FormData) {
@@ -250,15 +292,15 @@ async function createReport(form: FormData) {
   if(end<start)throw new FieldError('end','The period end must be on or after its start.');
   if(due<end)throw new FieldError('due','The due date must be on or after the period end.');
   await change(me, `INSERT INTO reports(project_id,period_label,period_start,period_end,due_on,status,created_by)
-    SELECT id,$2,$3,$4,$5,$6,$7 FROM projects WHERE id=$1 AND donor_id IS NOT NULL AND status IN ('ACTIVE','COMPLETED')
-    AND ($8='PARTNERSHIP_MANAGER' OR partnership_owner_id=$7)`,
+    SELECT p.id,$2,$3,$4,$5,$6,$7 FROM projects p JOIN donors d ON d.id=p.donor_id
+    WHERE p.id=$1 AND p.status IN ('ACTIVE','COMPLETED') AND ($8='PARTNERSHIP_MANAGER' OR d.account_owner_id=$7)`,
     [input(form,'project',id),`${kind}: ${start} to ${end}`,start,end,due,field(form,'mode')==='DUE'?'DUE':'DRAFT',me.user_id,me.role], 'The funded project is unavailable.');
 }
 
 async function draftReport(form: FormData) {
   const me = await actor(partnerships);
-  await change(me, `UPDATE reports r SET status='DRAFT',updated_at=now() FROM projects p
-    WHERE r.id=$1 AND r.project_id=p.id AND r.status='DUE' AND ($2='PARTNERSHIP_MANAGER' OR p.partnership_owner_id=$3)`,
+  await change(me, `UPDATE reports r SET status='DRAFT',updated_at=now() FROM projects p JOIN donors d ON d.id=p.donor_id
+    WHERE r.id=$1 AND r.project_id=p.id AND r.status='DUE' AND ($2='PARTNERSHIP_MANAGER' OR d.account_owner_id=$3)`,
     [input(form,'report',id),me.role,me.user_id], 'The scheduled report is unavailable.');
 }
 
@@ -330,8 +372,8 @@ async function voidDeliveryEntry(form: FormData) {
     input(form,'entry',id),input(form,'project',id)],'The delivery entry is unavailable or already voided.');
 }
 
-const formActions = {createProposal,decide,saveDonor,createRequest,assignOwner,closeRequest,requestAssessment,assignAssessment,submitAssessment,
-  approveAssessment,assignLead,saveInventory,assignProjectOwner,saveMilestone,createTask,completeProject,submitProgress,review,createReport,draftReport,publishReport,
+const formActions = {createProposal,decide,saveDonor,createRequest,closeRequest,requestAssessment,requestAssessmentCost,allocateAssessmentCost,assignAssessment,submitAssessment,
+  approveAssessment,assignLead,saveInventory,saveMilestone,createTask,completeProject,submitProgress,review,createReport,draftReport,publishReport,
   saveReceiverOrganization,assignReceiver,recordDeliveryEntry,voidDeliveryEntry};
 
 export async function submitPortalForm(action: string, form:FormData) {

@@ -1,12 +1,12 @@
-# ImpactBridge
+# GroundTruth
 
 ## Problem statement
 
 Nirmaan Organization manages corporate social responsibility (CSR) partnerships, project activities, and progress through spreadsheets and email. Donor commitments, milestones, field evidence, and reporting deadlines are spread across files and conversations. Partnerships and Operations spend time reconciling updates, have difficulty seeing current progress, and must assemble donor reports manually.
 
-## How ImpactBridge solves it
+## How GroundTruth solves it
 
-ImpactBridge brings funding and delivery into one locally hosted application. Partnerships records an indicative donor budget and preferences, then matches it to an eligible ready project or requests a need assessment. The donor reviews a proposal, and acceptance allocates the project against the available budget.
+GroundTruth brings funding and delivery into one locally hosted application. Partnerships records an indicative donor budget and preferences, then matches it to an eligible ready project or requests a need assessment. The donor reviews a proposal, and acceptance allocates the project against the available budget.
 
 Operations assigns a lead to plan milestones and tasks. Field workers submit progress and photographic evidence for review. Approved submissions drive verified progress, while rule-based red, amber, and green health indicators explain risks and deadlines. Partnerships publishes report snapshots, and donors see their own verified projects, shared evidence, and reports.
 
@@ -151,9 +151,11 @@ Public signup is disabled. Each email follows `<name>@impactbridge.local`, and i
 
 The synthetic seed includes 14 users, 2 receiver organizations, 2 delivery entries, 4 donors, 6 funding offers, 3 assessments, 18 projects, 8 proposals, 54 milestones, 108 tasks, 70 submissions, 25 demonstration evidence images, and 20 reports. It covers Education, Healthcare, Skill Development, Environment, and Rural Development.
 
+In **Partnerships → Donor accounts**, a manager selects one Relationship owner per donor. Changing the owner transfers the donor's offers, projects, and reports to the selected executive. An executive can manage multiple donors.
+
 ## Try the workflow
 
-1. Sign in as `executive`. In **Project matching**, select Aster Foundation’s Education offer and send the proposal for **Learning spaces initiative**. Sign in as `donor` and accept it from **Proposals**. The funding offer shows the allocated and remaining budget.
+1. Sign in as `executive`. In **Project matching**, select AMD’s Education offer and send the proposal for **Learning spaces initiative**. Sign in as `donor` and accept it from **Proposals**. The funding offer shows the allocated and remaining budget.
 2. As `operations`, assign a lead to the active project. As that lead, create a milestone and assign a task to a supervised field worker.
 3. As the assigned worker, submit progress. A 100% claim requires an image. As the lead, approve the submission or return it with a reason. Approved progress appears in the project views.
 4. Open **Operations → Overview** for project health and the action queue. As `manager`, create or schedule a report, preview its draft, and publish it. The donor can view the published snapshot or print current verified project progress.

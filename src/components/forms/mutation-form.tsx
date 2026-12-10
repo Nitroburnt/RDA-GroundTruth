@@ -8,12 +8,12 @@ export async function sendForm(operation:string, body:FormData) {
     const response=await fetch('/api/workflow/'+operation,{method:'POST',body});
     return await response.json() as {ok:boolean;message:string;field?:string};
   } catch {
-    return {ok:false,message:'Could not reach ImpactBridge. Check your connection and retry.'};
+    return {ok:false,message:'Could not reach GroundTruth. Check your connection and retry.'};
   }
 }
 
-export default function MutationForm({operation,children,className,resetOnSuccess=false}:{
-  operation:string;children:ReactNode;className?:string;resetOnSuccess?:boolean
+export default function MutationForm({operation,children,className,resetOnSuccess=false,onSuccess}:{
+  operation:string;children:ReactNode;className?:string;resetOnSuccess?:boolean;onSuccess?:()=>void
 }) {
   const router=useRouter();
   const [pending,setPending]=useState(false);
@@ -31,6 +31,7 @@ export default function MutationForm({operation,children,className,resetOnSucces
     setState(result);
     if(result.ok){
       if(resetOnSuccess)form.reset();
+      onSuccess?.();
       router.refresh();
     }
     else if('field' in result&&result.field){

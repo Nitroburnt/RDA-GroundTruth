@@ -1,6 +1,6 @@
 'use client';
 
-import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Cell, Pie, PieChart, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 export type ChartSlice = {
   label: string;
@@ -119,6 +119,7 @@ export function BarComparisonCard({
   subtitle,
   items,
   maxValue,
+  showTrack = false,
   emptyText = 'No data recorded yet.',
 }: {
   eyebrow: string;
@@ -126,6 +127,7 @@ export function BarComparisonCard({
   subtitle?: string;
   items: BarItem[];
   maxValue?: number;
+  showTrack?: boolean;
   emptyText?: string;
 }) {
   const height = Math.max(150, Math.min(280, items.length * 36 + 24));
@@ -155,7 +157,16 @@ export function BarComparisonCard({
                 tick={{ fill: 'var(--muted)', fontSize: 11 }}
               />
               <Tooltip content={<CustomTooltip />} cursor={{ fill: 'var(--progress-track)', opacity: 0.45 }} />
-              <Bar dataKey="value" barSize={18} radius={[0, 6, 6, 0]} isAnimationActive={false}>
+              <Bar
+                dataKey="value"
+                barSize={18}
+                radius={[0, 6, 6, 0]}
+                isAnimationActive={false}
+                background={showTrack && (({ x, y, width, height, index }) => (
+                  <Rectangle x={x} y={y} width={width} height={height} radius={[0, 6, 6, 0]}
+                    fill={items[index]?.color || 'var(--primary)'} fillOpacity={0.18} />
+                ))}
+              >
                 {items.map((item, index) => (
                   <Cell key={`${item.label}-${index}`} fill={item.color || 'var(--primary)'} />
                 ))}
